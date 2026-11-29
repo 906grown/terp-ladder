@@ -201,8 +201,8 @@ setInterval(poll, 2000);
 
 // ------------------------------------------------------------------ curves
 const PRESETS = {
-  "Low to high 430-600": [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]],
-  "Terp Climb 440-585": [[0, 440], [15, 440], [35, 480], [45, 480], [75, 540], [90, 570], [100, 585]],
+  "Low to High": [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]],
+  "Terp Climb": [[0, 440], [15, 440], [35, 480], [45, 480], [75, 540], [90, 570], [100, 585]],
   "Low-Temp Terpene Savor": [[0, 420], [30, 455], [60, 490]],
   "Cold Start Accelerator": [[0, 400], [50, 540], [70, 540]],
   "Late Bloomer": [[0, 460], [30, 460], [60, 550]],
@@ -210,9 +210,10 @@ const PRESETS = {
   "High-Heat Finisher": [[0, 510], [40, 610], [60, 610]],
   "Double-Boost Curve": [[0, 470], [25, 525], [45, 525], [65, 580], [80, 580]],
   "Micro-Creep": [[0, 490], [30, 505], [60, 520]],
-  "Stair step 450-600": [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]],
+  "Stair Step": [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]],
 };
-const PRESETS_VERSION = 4;
+const PRESETS_VERSION = 5;
+const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb" };
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
 const RETIRED = {
   "Classic Step-Up": [[0, 450], [20, 450], [35, 530], [60, 530]],
@@ -223,6 +224,7 @@ function curves() {
   let c = store.get("curves", null);
   if (!c) c = {};
   if (store.get("presetsVersion", 0) < PRESETS_VERSION) {
+    for (const [from, to] of Object.entries(RENAMED)) if (c[from] && !c[to]) { c[to] = c[from]; delete c[from]; }
     for (const [name, points] of Object.entries(RETIRED))
       if (c[name] && JSON.stringify(c[name].points) === JSON.stringify(points)) delete c[name];
     for (const [name, points] of Object.entries(PRESETS)) if (!c[name]) c[name] = { points, vapor: "keep" };
