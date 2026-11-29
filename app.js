@@ -200,11 +200,33 @@ async function poll(first = false) {
 setInterval(poll, 2000);
 
 // ------------------------------------------------------------------ curves
-const BUILTIN = {
-  "Low to high 430-600": { points: DEFAULT_CURVE.points, vapor: "keep" },
-  "Stair step 450-600": { points: [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]], vapor: "keep" },
+const PRESETS = {
+  "Low-Temp Terpene Savor": [[0, 420], [30, 455], [60, 490]],
+  "Classic Step-Up": [[0, 450], [20, 450], [35, 530], [60, 530]],
+  "Cold Start Accelerator": [[0, 400], [50, 540], [70, 540]],
+  "Three-Tier Staircase": [[0, 440], [20, 440], [30, 500], [50, 500], [60, 560], [90, 560]],
+  "Late Bloomer": [[0, 460], [30, 460], [60, 550]],
+  "Quick Ramp & Long Hold": [[0, 480], [20, 560], [60, 560]],
+  "Full-Spectrum Marathon": [[0, 430], [45, 515], [90, 600]],
+  "High-Heat Finisher": [[0, 510], [40, 610], [60, 610]],
+  "Double-Boost Curve": [[0, 470], [25, 525], [45, 525], [65, 580], [80, 580]],
+  "Micro-Creep": [[0, 490], [30, 505], [60, 520]],
+  "Stair step 450-600": [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]],
 };
-function curves() { const c = store.get("curves", null); if (c) return c; store.set("curves", BUILTIN); return { ...BUILTIN }; }
+const PRESETS_VERSION = 2;
+const OLD_DEFAULT = JSON.stringify([[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]]);
+function curves() {
+  let c = store.get("curves", null);
+  if (!c) c = {};
+  if (store.get("presetsVersion", 0) < PRESETS_VERSION) {
+    // replace the old default with Full-Spectrum Marathon (only if it was never edited)
+    const old = c["Low to high 430-600"];
+    if (old && JSON.stringify(old.points) === OLD_DEFAULT) delete c["Low to high 430-600"];
+    for (const [name, points] of Object.entries(PRESETS)) if (!c[name]) c[name] = { points, vapor: "keep" };
+    store.set("curves", c); store.set("presetsVersion", PRESETS_VERSION);
+  }
+  return c;
+}
 function saveCurves(c) { store.set("curves", c); }
 function refreshCurveSel(select) {
   const sel = $("curveSel"), c = curves();

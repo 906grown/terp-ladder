@@ -30,8 +30,8 @@ export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if i
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
-export const DEFAULT_CURVE = { name: "Low to high 430-600", units: "F", vapor: "keep",
-  points: [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]] };
+export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
+  points: [[0, 430], [45, 515], [90, 600]] };
 
 // ------------------------------------------------------------------ small helpers
 function b64(s) {

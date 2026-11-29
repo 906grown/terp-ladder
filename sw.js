@@ -1,5 +1,5 @@
 // Terp Ladder offline cache. Bump VERSION when files change so phones pick up the update.
-const VERSION = "terp-ladder-v3";
+const VERSION = "terp-ladder-v4";
 const FILES = ["./", "index.html", "app.js", "puffco.js", "sim.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES))); self.skipWaiting(); });
