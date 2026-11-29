@@ -713,7 +713,7 @@ window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefau
 loadTesters();
 
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----
-const FEEDBACK_URL = ""; // e.g. "https://formspree.io/f/abcdwxyz" - filled in once the form exists
+const FEEDBACK_URL = "https://formspree.io/f/xwlojwpz";
 $("fbForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const st = $("fbStatus"), btn = $("fbSend");
