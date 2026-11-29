@@ -163,13 +163,15 @@ async function connect({ chooser = false, all = false } = {}) {
         "If the list was empty or closed by itself, check on the phone:\n" +
         "• Bluetooth is on and Location is on (Android needs Location for Bluetooth scanning)\n" +
         "• Settings → Apps → Chrome → Permissions: allow “Nearby devices” and “Location”\n" +
-        "• The Puffco is awake (press its button) and the Puffco app is fully closed\n" +
+        "• You're using Chrome (other browsers like Opera can't reach the Puffco)\n" +
+        "• The Puffco is awake (press its button)\n" +
+        "• The Puffco app is fully closed: swipe it away from recent apps (or Settings → Apps → Puffco → Force stop). Minimizing isn't enough.\n" +
         "• Phone's Bluetooth settings: the Puffco isn't shown as “Connected” to something else", { cancel: null });
     } else if (e.name === "SecurityError") {
       await dialog("Chrome blocked the scan", "Chrome only opens the device list straight after a tap. Tap Connect (or Scan all devices) again.", { cancel: null });
     } else {
       log(`Connect failed: ${e.message}`);
-      await dialog("Couldn't connect", `${e.message}\n\nCheck that the Puffco is awake, the official Puffco app isn't connected to it right now (close it or press Disconnect there), and try again.`, { cancel: null });
+      await dialog("Couldn't connect", `${e.message}\n\nCheck that:\n• The Puffco is awake (press its button)\n• The Puffco app is fully closed: swipe it away from recent apps, don't just minimize it\n• You're using Chrome\n\nThen try again.`, { cancel: null });
     }
   } finally { S.busy = false; render(); }
 }
@@ -530,6 +532,8 @@ function onCurveChange() {
   $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (steepest > STEEP_FPS ? " warn" : "");
   $("chipVapor").textContent = S.vapor === "keep" ? "vapor: slot default" : `vapor: ${S.vapor[0].toUpperCase() + S.vapor.slice(1)}`;
   $("curveTitle").textContent = S.curveName || "Untitled curve";
+  if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
+  store.set("working", { name: S.curveName, points: S.points, vapor: S.vapor }); // reopen exactly where you left off
   drawGraph();
 }
 document.querySelectorAll(".stepper button").forEach((b) => b.addEventListener("click", () => {
@@ -640,6 +644,7 @@ function render() {
   for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "curveSel", "optSlot", "optTail", "optWarn"]) $(id).disabled = run;
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;
+  $("connectTip").hidden = con || run || S.demo;
   // stats
   const st = store.get("stats", { sessions: 0, days: {} });
   $("stLife").textContent = con && s.dabs !== null && s.dabs !== undefined ? s.dabs.toLocaleString() : "–";
@@ -733,9 +738,16 @@ $("fbForm").addEventListener("submit", async (ev) => {
   } finally { btn.disabled = false; }
 });
 if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser, so only the demo works here. Use Chrome on Android, or Chrome / Edge on a computer (on iPhone: the Bluefy browser).");
-refreshCurveSel("");
-renderVapor();
-onCurveChange();
+{ // reopen exactly where you left off: same curve, including edits you haven't saved yet
+  const w = store.get("working", null), last = store.get("lastCurve", null);
+  const okPts = w && Array.isArray(w.points) && w.points.length >= 2 && w.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+  if (okPts) {
+    S.curveName = w.name && curves()[w.name] ? w.name : null;
+    S.points = w.points.map((p) => [...p]); S.vapor = typeof w.vapor === "string" ? w.vapor : "keep"; S.sel = null;
+    refreshCurveSel(S.curveName ?? ""); renderVapor(); onCurveChange();
+  } else if (last && curves()[last]) { refreshCurveSel(last); loadCurve(last); }
+  else { refreshCurveSel(""); renderVapor(); onCurveChange(); }
+}
 render();
 importFromHash();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
