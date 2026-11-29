@@ -30,6 +30,7 @@
   .titles { flex: 1; min-width: 0; }
   .titles h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
   .titles .sub { color: var(--dim); font-size: 12px; font-weight: 600; }
+  .titles .testers { color: var(--accent, #ff9f43); font-size: 11px; margin-top: 1px; }
   .pill { display: flex; align-items: center; gap: 7px; background: var(--card); border: 1px solid var(--border);
     border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
@@ -135,7 +136,7 @@
 <div class="wrap">
   <header>
     <div class="logo"><svg width="22" height="22" viewBox="0 0 32 32"><polyline points="4,24 10,24 15,16 20,16 27,7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <div class="titles"><h1>Terp Ladder</h1><div class="sub" id="sub">by TeejTimes &amp; 906grown</div></div>
+    <div class="titles"><h1>Terp Ladder</h1><div class="sub" id="sub">by TeejTimes &amp; 906grown</div><div class="sub testers" id="testers" hidden></div></div>
     <div class="pill"><span class="dot" id="dot"></span><span id="conn">Offline</span><span class="batt" id="batt" hidden><i></i><em id="battTxt"></em></span></div>
   </header>
 

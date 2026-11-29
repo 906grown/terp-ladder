@@ -87,6 +87,32 @@ async function openTransport(transport, label) {
   $("phase").textContent = "Ready. Pick or draw a curve, then press START.";
 }
 
+// ---- Tester counter: each browser counts once, the first time it connects a real Puffco ----
+const COUNTER_URL = "https://abacus.jasoncameron.dev";
+const COUNTER_KEY = "terp-ladder-906grown/testers";
+function showTesters(n) {
+  const el = $("testers");
+  if (!el) return;
+  n = Number(n);
+  if (!Number.isFinite(n) || n < 1) { el.hidden = true; return; }
+  el.textContent = `${n.toLocaleString()} ${n === 1 ? "tester" : "testers"}`;
+  el.hidden = false;
+}
+async function counterCall(kind) {
+  try {
+    const r = await fetch(`${COUNTER_URL}/${kind}/${COUNTER_KEY}`, { cache: "no-store" });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return d && d.value != null ? d.value : null;
+  } catch (e) { return null; }
+}
+async function loadTesters() { showTesters(await counterCall("get")); }
+async function countTester() {
+  if (store.get("testerCounted", false)) return;
+  const v = await counterCall("hit");
+  if (v != null) { store.set("testerCounted", true); showTesters(v); }
+}
+
 async function connect({ chooser = false, all = false } = {}) {
   if (S.busy || connected()) return;
   if (S.demo) return connectDemo();
@@ -128,6 +154,7 @@ async function connect({ chooser = false, all = false } = {}) {
     }
     if (lastErr) throw lastErr;
     await openTransport(tr, device.name || "your Puffco");
+    if (connected()) countTester();
   } catch (e) {
     log(`Connect: ${e.name}: ${e.message}`);
     if (e.name === "NotFoundError") {
@@ -683,6 +710,7 @@ for (const id of ["optSlot", "optTail", "optWarn", "optAlerts", "optWake", "optR
 window.addEventListener("resize", () => drawGraph());
 window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefault(); e.returnValue = ""; } });
 
+loadTesters();
 if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser, so only the demo works here. Use Chrome on Android, or Chrome / Edge on a computer (on iPhone: the Bluefy browser).");
 refreshCurveSel("");
 renderVapor();
