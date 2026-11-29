@@ -1,4 +1,4 @@
-// Heat Seeker web app - UI. Created by TeejTimes and 906grown.
+// Terp Ladder web app - UI. Created by TeejTimes and 906grown.
 import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
   LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, STATE_NAMES, cToF } from "./puffco.js";
 import { SimProxy } from "./sim.js";
@@ -174,7 +174,7 @@ document.addEventListener("visibilitychange", () => {
           S.releasedForSwitch = true; disconnect("Let go of the Puffco while you're in another app.");
         }
       }, 1500);
-    } else if (S.running) log("Heads-up: keep Heat Seeker open during a session; some phones pause apps in the background.");
+    } else if (S.running) log("Heads-up: keep Terp Ladder open during a session; some phones pause apps in the background.");
   } else {
     clearTimeout(S.releaseTimer);
     if (S.running) wake(true);
@@ -243,7 +243,7 @@ async function shareCurve() {
   const payload = b64url(JSON.stringify({ n: name, v: S.vapor, p: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]) }));
   const url = location.origin + location.pathname + "#c=" + payload;
   try {
-    if (navigator.share) { await navigator.share({ title: `Heat Seeker curve: ${name}`, url }); return; }
+    if (navigator.share) { await navigator.share({ title: `Terp Ladder curve: ${name}`, url }); return; }
   } catch (e) { if (e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(url); toast("Link copied - open it on your other device"); }
   catch (e) { await dialog("Share link", url, { cancel: null }); }
@@ -263,8 +263,8 @@ async function importFromHash() {
   } catch (e) { toast("That curve link is broken", "err"); }
 }
 function exportAll() {
-  const blob = new Blob([JSON.stringify({ app: "Heat Seeker", curves: curves() }, null, 2)], { type: "application/json" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "heat-seeker-curves.json"; a.click();
+  const blob = new Blob([JSON.stringify({ app: "Terp Ladder", curves: curves() }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "terp-ladder-curves.json"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 async function importFile(file) {
@@ -554,7 +554,7 @@ function downloadCsv() {
   const rows = S.lastRows || [];
   const csv = "seconds,phase,curve_F,device_target_F,bowl_F,state\n" + rows.map((r) => [r.el, r.phase, r.sp, r.dev ?? "", r.bowl ?? "", r.st ?? ""].join(",")).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = `heat-seeker-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`; a.click();
+  a.download = `terp-ladder-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`; a.click();
 }
 
 // ------------------------------------------------------------------ render loop
@@ -570,7 +570,6 @@ function render() {
   const bat = con && s.bat !== null && s.bat !== undefined ? Math.round(s.bat) : null;
   $("batt").hidden = bat === null;
   if (bat !== null) { $("batt").querySelector("i").style.setProperty("--lvl", `${Math.max(0, Math.min(100, bat))}%`); $("battTxt").textContent = `${bat}%`; }
-  $("sub").textContent = `Slot ${$("optSlot").value} is borrowed during sessions · max ${MAX_SESSION_S} s`;
   // buttons
   $("btnConnect").disabled = con || S.busy; $("btnConnect").textContent = S.device && !con ? "Reconnect" : "Connect";
   $("btnDisconnect").disabled = !con || run;

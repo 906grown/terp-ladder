@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e1014">
-<meta name="description" content="Heat Seeker - custom heat curves for your Puffco. Created by TeejTimes & 906grown.">
-<title>Heat Seeker</title>
+<meta name="description" content="Terp Ladder - custom heat curves for your Puffco. Created by TeejTimes & 906grown.">
+<title>Terp Ladder</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -29,7 +29,7 @@
   .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; }
   .titles { flex: 1; min-width: 0; }
   .titles h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
-  .titles .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titles .sub { color: var(--dim); font-size: 12px; font-weight: 600; }
   .pill { display: flex; align-items: center; gap: 7px; background: var(--card); border: 1px solid var(--border);
     border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
@@ -135,7 +135,7 @@
 <div class="wrap">
   <header>
     <div class="logo"><svg width="22" height="22" viewBox="0 0 32 32"><polyline points="4,24 10,24 15,16 20,16 27,7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <div class="titles"><h1>Heat Seeker</h1><div class="sub" id="sub">Custom heat curves for your Puffco</div></div>
+    <div class="titles"><h1>Terp Ladder</h1><div class="sub" id="sub">by TeejTimes &amp; 906grown</div></div>
     <div class="pill"><span class="dot" id="dot"></span><span id="conn">Offline</span><span class="batt" id="batt" hidden><i></i><em id="battTxt"></em></span></div>
   </header>
 
@@ -221,7 +221,7 @@
         <label class="toggle">Vibrate + beep alerts <input type="checkbox" id="optAlerts" checked></label>
         <label class="toggle">Keep screen on during sessions <input type="checkbox" id="optWake" checked></label>
         <label class="toggle">Let go of the Puffco when I switch apps <input type="checkbox" id="optRelease" checked></label>
-        <div class="small">Alerts: 2 = ready · 2 = ending soon · 3 = done. Curve + hold must fit in 120 s. The borrowed slot is restored afterwards. Letting go frees the Puffco for the official app; Heat Seeker reconnects when you come back.</div>
+        <div class="small">Alerts: 2 = ready · 2 = ending soon · 3 = done. Curve + hold must fit in 120 s. The borrowed slot is restored afterwards. Letting go frees the Puffco for the official app; Terp Ladder reconnects when you come back.</div>
       </section>
 
       <section class="card">
@@ -236,7 +236,7 @@
 
   </div>
 
-  <footer><b>Created by TeejTimes &amp; 906grown</b><br>Heat Seeker 1.0 · unofficial tool · never leave it heating unattended</footer>
+  <footer><b>Created by TeejTimes &amp; 906grown</b><br>Terp Ladder 1.0 · unofficial tool · never leave it heating unattended</footer>
 </div>
 
 <div id="bar">

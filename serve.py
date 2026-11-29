@@ -1,5 +1,5 @@
 """
-Heat Seeker - private test server. Created by TeejTimes and 906grown.
+Terp Ladder - private test server. Created by TeejTimes and 906grown.
 
 Double-click (or: py serve.py) to serve this folder on your own computer only.
 Nothing is uploaded anywhere. Press Ctrl+C or close the window to stop.
@@ -38,7 +38,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 ip = lan_ip()
-print("Heat Seeker test server (only on your own network)\n")
+print("Terp Ladder test server (only on your own network)\n")
 print(f"  This computer:  http://localhost:{PORT}/   (Chrome or Edge)")
 print(f"  Your phone:     http://{ip}:{PORT}/   (same Wi-Fi; see the README for the one-time Chrome setting)\n")
 print("Close this window to stop.")

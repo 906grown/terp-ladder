@@ -1,4 +1,4 @@
-// Heat Seeker - Puffco Bluetooth protocol + heat-curve session runner (browser + Node).
+// Terp Ladder - Puffco Bluetooth protocol + heat-curve session runner (browser + Node).
 // Created by TeejTimes and 906grown. Unofficial tool; never leave a device heating unattended.
 // Port of puffco_ramp.py. Protocol details come from community reverse-engineering
 // (PuffcoBLE, puffco-py, puffco-lorax-decode, puffsn0w).

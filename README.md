@@ -1,4 +1,4 @@
-# Heat Seeker (web app)
+# Terp Ladder (web app)
 
 Custom heat curves for the Puffco Proxy (and Peak Pro), in your browser.
 **Created by TeejTimes & 906grown.** Unofficial tool - never leave a device heating unattended.
@@ -41,11 +41,11 @@ Browsers only allow Bluetooth on secure (https) sites, so host it on GitHub Page
 
 ## Using it with the official Puffco app
 The Puffco only talks to one app at a time.
-- With **"Let go of the Puffco when I switch apps"** on (default), Heat Seeker releases the
+- With **"Let go of the Puffco when I switch apps"** on (default), Terp Ladder releases the
   Puffco ~1.5 s after you switch away (when no session is running), so the Puffco app can connect.
   Come back and it reconnects automatically.
 - Going the other way: close the Puffco app (or swipe it away) before pressing Connect here.
-- Keep Heat Seeker open during a session; phones may pause background apps.
+- Keep Terp Ladder open during a session; phones may pause background apps.
 
 ## Sharing curves between phone and computer
 - **Share** makes a link with the curve inside it - open it on the other device to import.
