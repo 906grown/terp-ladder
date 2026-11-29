@@ -6,6 +6,23 @@ Custom heat curves for the Puffco Proxy (and Peak Pro), in your browser.
 Works in **Chrome on Android**, and **Chrome or Edge on Windows, Mac and Linux**.
 iPhone: use the free **Bluefy** browser (Safari can't do Bluetooth).
 
+## Included curves
+These come built into the app, and as files in [`curves/`](curves) you can import or remix.
+Every one stays within what the heater can actually follow (no climb faster than 3°F per second).
+
+| Curve | Range | Length | Shape |
+|---|---|---|---|
+| Low-Temp Terpene Savor | 420 → 490°F | 60 s | gentle, continuous climb for maximum flavor |
+| Cold Start Accelerator | 400 → 540°F | 70 s | steady climb from the bottom into a short hold |
+| Late Bloomer | 460 → 550°F | 60 s | 30 s low plateau, then a steady late ramp |
+| Full-Spectrum Marathon | 430 → 600°F | 90 s | slow, uninterrupted climb across the whole range |
+| High-Heat Finisher | 510 → 610°F | 60 s | medium-high start, climbs to max, then holds |
+| Double-Boost Curve | 470 → 580°F | 80 s | climb, 20 s breather, final push |
+| Micro-Creep | 490 → 520°F | 60 s | ultra-subtle 0.5°F/s creep to offset cooling airflow |
+| Stair step 450-600 | 450 → 600°F | 90 s | four climbs, each followed by a hold |
+
+Make your own: drag points on the graph, then **Save as**. **Share** turns any curve into a link.
+
 ## Private testing (nothing goes online)
 Browsers allow Bluetooth on `https` sites and on `localhost`, so you can test entirely on your own network.
 
@@ -53,7 +70,7 @@ The Puffco only talks to one app at a time.
 
 ## Files
 `index.html` (screen), `app.js` (app logic), `puffco.js` (Bluetooth protocol + session runner),
-`sim.js` (demo Proxy), `sw.js` + `manifest.webmanifest` + `icons/` (install to home screen / offline).
+`sim.js` (demo Proxy), `curves/` (preset curve files), `sw.js` + `manifest.webmanifest` + `icons/` (install to home screen / offline).
 `test/run.mjs` runs a full session against the demo Proxy with Node.js: `node test/run.mjs`.
 
 When you change files, bump `VERSION` in `sw.js` so installed copies update.

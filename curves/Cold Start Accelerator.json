@@ -1,0 +1,19 @@
+{
+  "name": "Cold Start Accelerator",
+  "units": "F",
+  "vapor": "keep",
+  "points": [
+    [
+      0,
+      400
+    ],
+    [
+      50,
+      540
+    ],
+    [
+      70,
+      540
+    ]
+  ]
+}

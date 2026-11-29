@@ -1,0 +1,19 @@
+{
+  "name": "High-Heat Finisher",
+  "units": "F",
+  "vapor": "keep",
+  "points": [
+    [
+      0,
+      510
+    ],
+    [
+      40,
+      610
+    ],
+    [
+      60,
+      610
+    ]
+  ]
+}

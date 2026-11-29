@@ -1,0 +1,19 @@
+{
+  "name": "Low-Temp Terpene Savor",
+  "units": "F",
+  "vapor": "keep",
+  "points": [
+    [
+      0,
+      420
+    ],
+    [
+      30,
+      455
+    ],
+    [
+      60,
+      490
+    ]
+  ]
+}

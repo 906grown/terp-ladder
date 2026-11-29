@@ -1,0 +1,19 @@
+{
+  "name": "Late Bloomer",
+  "units": "F",
+  "vapor": "keep",
+  "points": [
+    [
+      0,
+      460
+    ],
+    [
+      30,
+      460
+    ],
+    [
+      60,
+      550
+    ]
+  ]
+}
