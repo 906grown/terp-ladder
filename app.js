@@ -712,29 +712,25 @@ window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefau
 
 loadTesters();
 
-// ---- Comments (giscus: stored in the GitHub repo's Discussions; loads only when opened) ----
-const GISCUS = {
-  repo: "906grown/terp-ladder",
-  repoId: "R_kgDOV_vQRw",
-  category: "Announcements",
-  categoryId: "DIC_kwDOV_vQR84DMNUc",
-};
-let giscusLoaded = false;
-$("comments").addEventListener("toggle", () => {
-  if (!$("comments").open || giscusLoaded) return;
-  giscusLoaded = true;
-  if (!GISCUS.categoryId) { $("giscusMsg").textContent = "Comments are coming soon."; return; }
-  const s = document.createElement("script");
-  s.src = "https://giscus.app/client.js"; s.async = true; s.crossOrigin = "anonymous";
-  const attrs = {
-    repo: GISCUS.repo, "repo-id": GISCUS.repoId, category: GISCUS.category, "category-id": GISCUS.categoryId,
-    mapping: "specific", term: "Terp Ladder comments", strict: "0", "reactions-enabled": "1",
-    "emit-metadata": "0", "input-position": "top", theme: "transparent_dark", lang: "en", loading: "lazy",
-  };
-  for (const [k, v] of Object.entries(attrs)) s.setAttribute("data-" + k, v);
-  s.onerror = () => { $("giscusMsg").textContent = "Couldn't load comments. Check your connection and try again."; giscusLoaded = false; };
-  s.onload = () => { const m = $("giscusMsg"); if (m) m.remove(); };
-  $("giscusBox").appendChild(s);
+// ---- Private feedback form (Formspree: messages go to the developers' email) ----
+const FEEDBACK_URL = ""; // e.g. "https://formspree.io/f/abcdwxyz" - filled in once the form exists
+$("fbForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const st = $("fbStatus"), btn = $("fbSend");
+  if (!FEEDBACK_URL) { st.textContent = "Feedback isn't switched on yet. Check back soon."; return; }
+  if (!$("fbMsg").value.trim()) { st.textContent = "Please write a message first."; return; }
+  const data = new FormData($("fbForm"));
+  data.append("_subject", "Terp Ladder feedback");
+  data.append("app", "Terp Ladder (" + (navigator.userAgent.match(/Android|iPhone|Windows|Mac|Linux/) || ["unknown"])[0] + ")");
+  btn.disabled = true; st.textContent = "Sending…";
+  try {
+    const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    $("fbForm").reset();
+    st.textContent = "Thanks! Your message was sent.";
+  } catch (e) {
+    st.textContent = "Couldn't send right now. Check your connection and try again.";
+  } finally { btn.disabled = false; }
 });
 if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser, so only the demo works here. Use Chrome on Android, or Chrome / Edge on a computer (on iPhone: the Bluefy browser).");
 refreshCurveSel("");

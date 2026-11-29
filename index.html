@@ -130,6 +130,8 @@
   dialog input[type=text] { width: 100%; background: var(--hi); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; margin-bottom: 14px; }
   .notice { background: #3d3216; color: #ffe3a3; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; display: none; }
   .notice.show { display: block; }
+  .fbIn { display: block; width: 100%; background: var(--hi); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; margin: 4px 0 12px; box-sizing: border-box; }
+  textarea.fbIn { resize: vertical; min-height: 90px; }
 </style>
 </head>
 <body>
@@ -237,12 +239,22 @@
 
   </div>
 
-  <details class="act" id="comments" style="margin-top:14px">
-    <summary><b>Comments &amp; feedback</b></summary>
-    <div style="padding:0 14px 14px">
-      <div class="small" style="margin-bottom:10px">Comments are public and need a free GitHub account. Please don't post anything personal.</div>
-      <div id="giscusBox"><div class="small" id="giscusMsg">Loading comments…</div></div>
-    </div>
+  <details class="act" id="feedback" style="margin-top:14px">
+    <summary><b>Send feedback</b></summary>
+    <form id="fbForm" style="padding:0 14px 14px">
+      <div class="small" style="margin-bottom:10px">Questions, bugs, curve ideas, or want to help test (Peak Pro testers wanted)? This goes privately to the developers. No account needed.</div>
+      <label class="small" for="fbMsg">Message</label>
+      <textarea id="fbMsg" name="message" required maxlength="4000" rows="4" class="fbIn"></textarea>
+      <label class="small" for="fbName">Name (optional)</label>
+      <input id="fbName" name="name" type="text" maxlength="80" class="fbIn" autocomplete="nickname">
+      <label class="small" for="fbEmail">Email (optional, if you'd like a reply)</label>
+      <input id="fbEmail" name="email" type="email" maxlength="120" class="fbIn" autocomplete="email">
+      <label class="small" for="fbDevice">Device (optional)</label>
+      <select id="fbDevice" name="device" class="fbIn"><option value="">Choose…</option><option>Proxy</option><option>Peak Pro</option><option>Other</option></select>
+      <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" style="display:none">
+      <button class="btn" id="fbSend" type="submit">Send</button>
+      <div class="small" id="fbStatus" style="margin-top:8px" aria-live="polite"></div>
+    </form>
   </details>
 
   <footer><b>Created by TeejTimes &amp; 906grown</b><br>Terp Ladder 1.0 · unofficial tool · never leave it heating unattended</footer>
