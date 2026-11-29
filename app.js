@@ -98,11 +98,14 @@ async function connect({ chooser = false, all = false } = {}) {
   try {
     let device = chooser ? null : S.device;
     if (!device && !chooser && navigator.bluetooth.getDevices) {
-      const saved = store.get("deviceId", null);
-      const known = (await navigator.bluetooth.getDevices()).filter((d) => d.id === saved);
-      if (known.length) device = known[0];
+      try {
+        const saved = store.get("deviceId", null);
+        const known = (await navigator.bluetooth.getDevices()).filter((d) => d.id === saved);
+        if (known.length) device = known[0];
+      } catch (e) {}
     }
     if (!device) {
+      log(all ? "Opening the list of all nearby Bluetooth devices…" : "Opening Chrome's device list…");
       const savedName = store.get("deviceName", "");
       const opts = all ? { acceptAllDevices: true, optionalServices: [LORAX_SERVICE, LEGACY_SERVICE] } : {
         filters: [{ services: [LORAX_SERVICE] }, { namePrefix: "Puffco" }, { namePrefix: "Proxy" }, { namePrefix: "Peak" },
@@ -126,11 +129,18 @@ async function connect({ chooser = false, all = false } = {}) {
     if (lastErr) throw lastErr;
     await openTransport(tr, device.name || "your Puffco");
   } catch (e) {
-    if (e.name === "NotFoundError" && !all) {
-      S.busy = false;
-      if (await dialog("Didn't see your Puffco?", "If you renamed it (like “Gandolf”), it may not show in the short list. Show every nearby Bluetooth device instead?", { ok: "Show all" }))
-        return connect({ chooser: true, all: true });
-    } else if (e.name !== "NotFoundError") {
+    log(`Connect: ${e.name}: ${e.message}`);
+    if (e.name === "NotFoundError") {
+      await dialog(all ? "No device picked" : "Didn't see your Puffco?",
+        (all ? "" : "If you renamed it (like “Gandolf”), it may not show in the short list - use “Scan all devices” under the Connect button.\n\n") +
+        "If the list was empty or closed by itself, check on the phone:\n" +
+        "• Bluetooth is on and Location is on (Android needs Location for Bluetooth scanning)\n" +
+        "• Settings → Apps → Chrome → Permissions: allow “Nearby devices” and “Location”\n" +
+        "• The Puffco is awake (press its button) and the Puffco app is fully closed\n" +
+        "• Phone's Bluetooth settings: the Puffco isn't shown as “Connected” to something else", { cancel: null });
+    } else if (e.name === "SecurityError") {
+      await dialog("Chrome blocked the scan", "Chrome only opens the device list straight after a tap. Tap Connect (or Scan all devices) again.", { cancel: null });
+    } else {
       log(`Connect failed: ${e.message}`);
       await dialog("Couldn't connect", `${e.message}\n\nCheck that the Puffco is awake, the official Puffco app isn't connected to it right now (close it or press Disconnect there), and try again.`, { cancel: null });
     }
@@ -570,6 +580,7 @@ function render() {
   $("btnStop").disabled = $("barStop").disabled = !run;
   for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "curveSel", "optSlot", "optTail", "optWarn"]) $(id).disabled = run;
   $("demoHint").hidden = con || run;
+  $("scanHint").hidden = con || run || S.busy;
   // stats
   const st = store.get("stats", { sessions: 0, days: {} });
   $("stLife").textContent = con && s.dabs !== null && s.dabs !== undefined ? s.dabs.toLocaleString() : "–";
@@ -611,6 +622,7 @@ $("btnDisconnect").onclick = () => { S.releasedForSwitch = false; disconnect("Di
 $("btnStart").onclick = start;
 $("btnBoost").onclick = $("barBoost").onclick = boost;
 $("btnStop").onclick = $("barStop").onclick = stop;
+$("scanAll").onclick = (e) => { e.preventDefault(); S.demo = false; S.device = null; connect({ chooser: true, all: true }); };
 $("demoLink").onclick = (e) => { e.preventDefault(); S.demo = true; connectDemo(); };
 $("curveSel").onchange = (e) => { if (e.target.value) loadCurve(e.target.value); else { S.curveName = null; onCurveChange(); } };
 $("btnNew").onclick = () => { S.curveName = null; S.points = DEFAULT_CURVE.points.map((p) => [...p]); S.vapor = "keep"; S.sel = null; refreshCurveSel(""); renderVapor(); onCurveChange(); };

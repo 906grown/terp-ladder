@@ -42,6 +42,9 @@
   .left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   @media (min-width: 900px) { .grid { grid-template-columns: 1fr 360px; align-items: start; }
     .left { position: sticky; top: 12px; } }
+  /* phones: connect / START / gauge first, then the graph, then everything else */
+  @media (max-width: 899px) { .grid > .side { display: contents; } .grid #sessionCard { order: -1; } .grid > .left { order: 0; }
+    .grid > .side > section:not(#sessionCard) { order: 1; } }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 14px; }
   .card h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 1px; color: var(--dim); text-transform: uppercase; }
   .side { display: flex; flex-direction: column; gap: 12px; }
@@ -163,7 +166,7 @@
 
     <!-- sidebar -->
     <div class="side">
-      <section class="card">
+      <section class="card" id="sessionCard">
         <h2>Session</h2>
         <div class="gauge-wrap"><canvas id="gauge"></canvas></div>
         <div id="phase">Connect to your Puffco to begin.</div>
@@ -177,6 +180,7 @@
           <button class="btn amber" id="btnBoost" disabled>BOOST</button>
           <button class="btn red" id="btnStop" disabled>STOP</button>
         </div>
+        <div class="hint" id="scanHint"><a href="#" id="scanAll" style="color:var(--dim)">Can't find your Puffco? Scan all devices</a></div>
         <div class="hint" id="demoHint"><a href="#" id="demoLink" style="color:var(--dim)">No Puffco handy? Try the demo</a></div>
       </section>
 
