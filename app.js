@@ -445,6 +445,12 @@ function deletePoint(i) {
   S.points.splice(i, 1); S.sel = null; onCurveChange(); return true;
 }
 let lp = null, lastTap = { t: 0, x: 0, y: 0 };
+// Swipes on the graph scroll the page, except when the finger starts on a point (then it drags the point).
+G.addEventListener("touchstart", (e) => {
+  if (S.running || e.touches.length !== 1) return;
+  const r = G.getBoundingClientRect(), t = e.touches[0];
+  if (hit(t.clientX - r.left, t.clientY - r.top) !== null) e.preventDefault();
+}, { passive: false });
 const pos = (e) => { const r = G.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 G.addEventListener("pointerdown", (e) => {
   if (S.running) return;
