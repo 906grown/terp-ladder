@@ -43,11 +43,11 @@ export class SimProxy {
     if (st === 7 && tgt !== null && Math.abs(tgt - this.bowlC) < 3) this.v.set(P.STATE, new Uint8Array([8]));
     if (this.started !== null && st === 8) {
       const limitTicks = rdI(this.v.get(P.slotTime(this.v.get(P.ACTIVE_SLOT)[0])));
-      if ((this.secs() - this.readyAt) * this.tps > limitTicks) this._end();
+      if ((this.secs() - this.readyAt) * this.tps > limitTicks + (this.boostTicks || 0)) this._end();
     }
     if (st === 8 && this.readyAt === undefined) this.readyAt = this.secs();
   }
-  _end() { this.v.set(P.STATE, new Uint8Array([5])); this.baseC = null; this.boosts = 0; this.started = null; this.readyAt = undefined; }
+  _end() { this.v.set(P.STATE, new Uint8Array([5])); this.baseC = null; this.boosts = 0; this.boostTicks = 0; this.started = null; this.readyAt = undefined; }
   async write(pkt) {
     if (!this.connected) throw new Error("disconnected");
     const seq = pkt[0] | (pkt[1] << 8), op = pkt[2], body = pkt.slice(3);
@@ -70,7 +70,7 @@ export class SimProxy {
         if (val[0] === 7) { this.v.set(P.STATE, new Uint8Array([7])); this.started = this.secs();
           this.baseC = rdI(this.v.get(P.slotTemp(this.v.get(P.ACTIVE_SLOT)[0]))) / 10; this.boosts = 0; }
         else if (val[0] === 8) this._end();
-        else if (val[0] === 9 && this.baseC !== null) this.boosts++;
+        else if (val[0] === 9 && this.baseC !== null) { this.baseC += rdI(this.v.get(P.BOOST_TEMP)) / 10; this.boostTicks = (this.boostTicks || 0) + rdI(this.v.get(P.BOOST_TIME)); }
       }
       if (path === P.CYCLE_TEMP && this.baseC !== null) {
         if (this.followCycle) this.baseC = rdI(val) / 10; else status = 2;

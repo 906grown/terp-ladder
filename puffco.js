@@ -29,6 +29,7 @@ export const ABS_MIN_F = 400, ABS_MAX_F = 620;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
+const BOOST_DETECT_F = 6;   // device target this far above what we sent = a boost happened
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
 export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
   points: [[0, 430], [45, 515], [90, 600]] };
@@ -248,9 +249,13 @@ export class Puffco {
   async chamber() { const r = await this.read(P.CHAMBER, 1); return r && r.length ? r[0] : null; }
 
   /** Time the device clock: 1, 10, 100, 200 or 1000 ticks/s (same answer twice in a row). */
-  async clockRate() {
-    if (this._clockRate) return this._clockRate;
-    this.log("Timing the Puffco's clock (about 10 s)…");
+  clockRate() {
+    if (this._clockRate) return Promise.resolve(this._clockRate);
+    if (!this._clockPromise) this._clockPromise = this._measureClock().finally(() => { this._clockPromise = null; });
+    return this._clockPromise;
+  }
+  async _measureClock() {
+    this.log("Timing the Puffco's clock (one-time, about 10 s)…");
     const answers = [];
     for (let k = 0; k < 4; k++) {
       const r1 = await this.read(P.CLOCK, 4), t1 = now();
@@ -264,7 +269,7 @@ export class Puffco {
       const nearest = CLOCK_RATES.reduce((a, b) => (Math.abs(Math.log(rate / b)) < Math.abs(Math.log(rate / a)) ? b : a));
       this.log(`  clock: ${rate.toFixed(1)} ticks/s → ${nearest}/s`);
       answers.push(nearest);
-      if (answers.length >= 2 && answers.at(-1) === answers.at(-2)) { this._clockRate = nearest; return nearest; }
+      if (answers.length >= 2 && answers.at(-1) === answers.at(-2)) { this._clockRate = nearest; this._clockFromCache = false; return nearest; }
     }
     return null;
   }
@@ -279,6 +284,8 @@ export class Runner {
     this.tail = opts.tail ?? 10;
     this.startWindow = opts.startWindow ?? 10;
     this.interval = opts.interval ?? 1.0;
+    this.preferMethod = opts.preferMethod || null;
+    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
     this.rows = []; this.curveStartEl = null;
@@ -305,7 +312,11 @@ export class Runner {
     for (let i = 0; i < 4; i++) timeRaws.push(await p.read(P.slotTime(i), 8));
     this.log("Profile times (raw): " + timeRaws.map(hex).join("  "));
     const fits = fittingTimeEncodings(timeRaws);
-    const rate = await p.clockRate();
+    let rate = await p.clockRate();
+    if (rate !== null && p._clockFromCache && fits.length && !TIME_ENCODINGS.some((t) => t[2] === rate && fits.includes(t[0]))) {
+      this.log("  saved clock speed doesn't match this device; measuring again");
+      p._clockRate = null; p._clockFromCache = false; rate = await p.clockRate();
+    }
     if (rate !== null) {
       const byRate = TIME_ENCODINGS.filter((t) => t[2] === rate && fits.includes(t[0])).map((t) => t[0]);
       const anyRate = TIME_ENCODINGS.filter((t) => t[2] === rate && t[1] === "i").map((t) => t[0]);
@@ -407,14 +418,20 @@ export class Runner {
   }
   async pickMethod() {
     const first = this.curve.points[0][1];
-    for (const m of ["cycle", "offset", "offset-alt", "slot", "boost"]) {
+    const order = ["cycle", "offset", "offset-alt", "slot", "boost"];
+    if (this.preferMethod && order.includes(this.preferMethod)) order.unshift(...order.splice(order.indexOf(this.preferMethod), 1));
+    for (const m of order) {
       if (!(await this._prepare(m))) { this.log(`  method '${m}': not available`); continue; }
       this.method = m;
       const delta = m === "boost" ? BOOST_STEP_F : 30;
       const before = await this.deviceTargetF();
       if (!(await this.setTarget(Math.min(first + delta, ABS_MAX_F)))) { this.log(`  method '${m}': write refused`); continue; }
-      await sleep(2000);
-      const after = await this.deviceTargetF();
+      let after = null;
+      for (const tEnd = now() + 2; now() < tEnd;) {   // check every 0.25 s instead of always waiting 2 s
+        await sleep(250);
+        after = await this.deviceTargetF();
+        if (before !== null && after !== null && after - before >= delta * 0.6) break;
+      }
       if (before === null || after === null) { this.log(`  using method '${m}' (can't read device target; trusting it)`); return true; }
       if (after - before >= delta * 0.6) {
         this.log(`  method '${m}' works: device target ${Math.round(before)}°F → ${Math.round(after)}°F`);
@@ -434,13 +451,18 @@ export class Runner {
     await this.restoreSlot();
   }
 
+  /** The user's boost time in seconds (from the saved value if we changed it for boost steps). */
+  async boostSecs() {
+    const saved = this.backup.get("bst_time");
+    const raw = saved ? saved[1] : await this.p.read(P.BOOST_TIME, 8);
+    const s = raw && this.enc.time ? decodeSeconds(raw, this.enc.time) : null;
+    return s && s > 0 && s < 120 ? s : 15;
+  }
   async boostDevice() {
     const ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
-    let secs = 15;
-    const raw = await this.p.read(P.BOOST_TIME, 8);
-    if (raw && this.enc.time) secs = decodeSeconds(raw, this.enc.time) || 15;
+    const secs = await this.boostSecs();
     this.extraTime += secs;
-    if (this.method === "offset" || this.method === "offset-alt") this.extraTemp = Math.min(this.extraTemp + 10, ABS_MAX_F - this.peakF);
+    this.appBoostAt = now();   // the temperature jump that follows is picked up in run()
     this.log(`Boost ${ok ? "sent" : "REFUSED"}: +${Math.round(secs)}s`);
   }
 
@@ -529,11 +551,27 @@ export class Runner {
             return (this.outcome = "finished");
           }
         }
+        // A boost (double-click on the Puffco, or the app's BOOST) raises the device target above
+        // what we last sent. Keep that extra heat for the rest of the curve instead of overwriting it.
+        if (this.method && this.method !== "boost" && !this.boostReady && lastSent !== null) {
+          const dev0 = await this.deviceTargetF();
+          const jump = dev0 === null || this.devBias === null ? 0 : dev0 - lastSent - this.devBias;
+          if (jump >= BOOST_DETECT_F) {
+            const add = Math.max(0, Math.min(jump, ABS_MAX_F - sp));
+            this.extraTemp += add;
+            sp = Math.min(ABS_MAX_F, sp + add);
+            if (now() - this.appBoostAt < 4) this.log(`  boost: +${Math.round(add)}°F kept for the rest of the curve`);
+            else { const secs = await this.boostSecs(); this.extraTime += secs; this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
+            this.onBoost && this.onBoost();
+          }
+        }
         if (this.method && (this.method === "boost" || this.boostReady || lastSent === null || Math.abs(sp - lastSent) >= 1)) {
           if (await this.setTarget(Math.round(sp))) lastSent = sp;
         }
       }
       const devT = await this.deviceTargetF();
+      // how far the device target normally sits from what we send (so only real jumps count as boosts)
+      if (tCurve0 !== null && devT !== null && lastSent !== null) this.devBias = this.devBias === null ? devT - lastSent : this.devBias * 0.7 + (devT - lastSent) * 0.3;
       const el = t - tStart;
       this.rows.push({ el: Math.round(el * 10) / 10, phase, sp: Math.round(sp), dev: devT === null ? null : Math.round(devT),
         bowl: liveF === null ? null : Math.round(liveF), st });

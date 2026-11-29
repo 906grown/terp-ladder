@@ -76,13 +76,20 @@ async function wake(on) {
 // ------------------------------------------------------------------ connection
 function connected() { return !!(S.p && S.p.connected); }
 
+function deviceKey() { return S.demo ? "demo" : (S.device && (S.device.id || S.device.name)) || "puffco"; }
 async function openTransport(transport, label) {
   S.transport = transport;
   const p = new Puffco(transport, log);
   await p.unlock();
   S.p = p;
   S.status = {};
+  // The Puffco's clock speed never changes, so remember it per device instead of timing it on every START
+  const key = deviceKey();
+  const savedRate = store.get("clock." + key, null);
+  if (savedRate) { p._clockRate = savedRate; p._clockFromCache = true; }
   poll(true);
+  if (!savedRate) setTimeout(() => { if (S.p === p && p.connected && !S.running)
+    p.clockRate().then((r) => { if (r) store.set("clock." + key, r); }).catch(() => {}); }, 1500);
   toast(`Connected to ${label}`);
   $("phase").textContent = "Ready. Pick or draw a curve, then press START.";
 }
@@ -586,7 +593,8 @@ async function start() {
     (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
-  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail }, log);
+  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null) }, log);
+  S.runner.onBoost = () => toast("Boost added - the curve continues hotter");
   S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
   $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
   wake(true); render();
@@ -595,6 +603,8 @@ async function start() {
   catch (e) { log(`Session error: ${e.message}`); try { await S.p.write("/p/app/mc", new Uint8Array([8])); } catch (e2) {} }
   finally {
     try { await S.runner.cleanup(); } catch (e) { log(`Restore problem: ${e.message}`); }
+    if (S.runner.method) store.set("method." + deviceKey(), S.runner.method);
+    if (S.p && S.p._clockRate && !S.p._clockFromCache) store.set("clock." + deviceKey(), S.p._clockRate);
     S.lastRows = S.runner.rows; S.running = false; wake(false); beep(3);
     $("btnCsv").hidden = !S.lastRows.length;
     const msg = { finished: "Session finished", stopped: "Stopped", "device-ended": "The Puffco ended the session",
