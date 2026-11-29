@@ -47,11 +47,11 @@ The test server sends "don't cache" headers, so a reload always picks up your ne
 
 ## Put it online later (free, when you're ready to share)
 Browsers only allow Bluetooth on secure (https) sites, so host it on GitHub Pages:
-1. On github.com, create a new public repository, e.g. `heat-seeker`.
+1. On github.com, create a new public repository, e.g. `terp-ladder`.
 2. Upload every file in this folder (keep the `icons` folder; the `test` folder is optional).
 3. Repository **Settings → Pages → Build and deployment**: Source = *Deploy from a branch*,
    Branch = `main`, folder = `/ (root)` → Save.
-4. After a minute it's live at `https://<your-github-name>.github.io/heat-seeker/`.
+4. After a minute it's live at `https://<your-github-name>.github.io/terp-ladder/`.
 
 ## Install on your phone
 1. Open the link in **Chrome** on your phone.

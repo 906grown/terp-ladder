@@ -714,10 +714,10 @@ loadTesters();
 
 // ---- Comments (giscus: stored in the GitHub repo's Discussions; loads only when opened) ----
 const GISCUS = {
-  repo: "906grown/heat-seeker",
+  repo: "906grown/terp-ladder",
   repoId: "R_kgDOV_vQRw",
   category: "Announcements",
-  categoryId: "", // filled in once Discussions is on
+  categoryId: "DIC_kwDOV_vQR84DMNUc",
 };
 let giscusLoaded = false;
 $("comments").addEventListener("toggle", () => {
