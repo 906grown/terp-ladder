@@ -1,0 +1,648 @@
+// Heat Seeker web app - UI. Created by TeejTimes and 906grown.
+import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
+  LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, STATE_NAMES, cToF } from "./puffco.js";
+import { SimProxy } from "./sim.js";
+
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const C = { bg: css("--bg"), card: css("--card"), hi: css("--hi"), plot: css("--plot"), border: css("--border"),
+  grid: css("--grid"), text: css("--text"), dim: css("--dim"), muted: css("--muted"), accent: css("--accent"),
+  curve: css("--curve"), sel: css("--sel"), steep: css("--steep"), target: css("--target"), now: css("--now"),
+  fill: "#132237" };
+const T_MAX = MAX_SESSION_S, T_VIEW = 90, STEEP_FPS = 3;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("hs." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("hs." + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+// ------------------------------------------------------------------ state
+const S = {
+  device: null, transport: null, p: null, demo: false, busy: false, releasedForSwitch: false,
+  status: {}, runner: null, running: false, lastRows: null, wakeLock: null, audio: null,
+  alertReady: false, alertWarn: false, counted: false,
+  curveName: null, points: DEFAULT_CURVE.points.map((p) => [...p]), vapor: "keep",
+  sel: null, drag: null, view: T_VIEW, hover: null,
+};
+
+// ------------------------------------------------------------------ log / toast / dialogs
+function log(msg) {
+  const el = $("log");
+  el.textContent += msg + "\n";
+  if (el.textContent.length > 60000) el.textContent = el.textContent.slice(-40000);
+  el.scrollTop = el.scrollHeight;
+  $("last").textContent = msg;
+}
+let toastT = null;
+function toast(msg, kind = "ok") {
+  const t = $("toast"); t.textContent = msg; t.className = "show " + (kind === "ok" ? "" : kind);
+  clearTimeout(toastT); toastT = setTimeout(() => (t.className = ""), 3000);
+}
+function dialog(title, text, { input = null, ok = "OK", cancel = "Cancel" } = {}) {
+  return new Promise((resolve) => {
+    const d = $("dlg");
+    $("dlgT").textContent = title; $("dlgP").textContent = text;
+    const inp = $("dlgIn"); inp.hidden = input === null; if (input !== null) inp.value = input;
+    $("dlgYes").textContent = ok; $("dlgNo").textContent = cancel; $("dlgNo").hidden = cancel === null;
+    const done = (v) => { d.close(); $("dlgYes").onclick = $("dlgNo").onclick = null; resolve(v); };
+    $("dlgYes").onclick = () => done(input !== null ? inp.value : true);
+    $("dlgNo").onclick = () => done(input !== null ? null : false);
+    d.showModal(); if (input !== null) setTimeout(() => inp.select(), 50);
+  });
+}
+
+// ------------------------------------------------------------------ alerts / wake lock
+function beep(n) {
+  if (!$("optAlerts").checked) return;
+  try { navigator.vibrate && navigator.vibrate(Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? 110 : 160))); } catch (e) {}
+  try {
+    const ac = S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)());
+    for (let i = 0; i < n; i++) {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.28;
+      o.frequency.value = 1400; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.start(t); o.stop(t + 0.18);
+    }
+  } catch (e) {}
+}
+async function wake(on) {
+  try {
+    if (on && $("optWake").checked && "wakeLock" in navigator && !S.wakeLock) {
+      S.wakeLock = await navigator.wakeLock.request("screen");
+      S.wakeLock.addEventListener("release", () => (S.wakeLock = null));
+    } else if (!on && S.wakeLock) { await S.wakeLock.release(); S.wakeLock = null; }
+  } catch (e) {}
+}
+
+// ------------------------------------------------------------------ connection
+function connected() { return !!(S.p && S.p.connected); }
+
+async function openTransport(transport, label) {
+  S.transport = transport;
+  const p = new Puffco(transport, log);
+  await p.unlock();
+  S.p = p;
+  S.status = {};
+  poll(true);
+  toast(`Connected to ${label}`);
+  $("phase").textContent = "Ready. Pick or draw a curve, then press START.";
+}
+
+async function connect({ chooser = false, all = false } = {}) {
+  if (S.busy || connected()) return;
+  if (S.demo) return connectDemo();
+  if (!navigator.bluetooth) {
+    showNotice("This browser can't use Bluetooth. Use Chrome on Android, or Chrome / Edge on a computer. On iPhone, use the Bluefy browser.");
+    return;
+  }
+  S.busy = true; S.waitStart = performance.now(); S.waitLabel = "Connecting"; render();
+  try {
+    let device = chooser ? null : S.device;
+    if (!device && !chooser && navigator.bluetooth.getDevices) {
+      const saved = store.get("deviceId", null);
+      const known = (await navigator.bluetooth.getDevices()).filter((d) => d.id === saved);
+      if (known.length) device = known[0];
+    }
+    if (!device) {
+      const savedName = store.get("deviceName", "");
+      const opts = all ? { acceptAllDevices: true, optionalServices: [LORAX_SERVICE, LEGACY_SERVICE] } : {
+        filters: [{ services: [LORAX_SERVICE] }, { namePrefix: "Puffco" }, { namePrefix: "Proxy" }, { namePrefix: "Peak" },
+          ...(savedName ? [{ name: savedName }] : [])],
+        optionalServices: [LORAX_SERVICE, LEGACY_SERVICE] };
+      device = await navigator.bluetooth.requestDevice(opts);
+    }
+    S.device = device;
+    store.set("deviceId", device.id); store.set("deviceName", device.name || "");
+    if (!device._hsListener) {
+      device.addEventListener("gattserverdisconnected", () => { log("Bluetooth link closed."); render(); });
+      device._hsListener = true;
+    }
+    log(`Connecting to ${device.name || "Puffco"}…`);
+    const tr = new WebBluetoothTransport(device);
+    let lastErr;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { await tr.open(); lastErr = null; break; }
+      catch (e) { lastErr = e; if (/control service|old firmware/.test(e.message)) break; log(`Attempt ${attempt + 1} failed (${e.message}); retrying…`); await new Promise((r) => setTimeout(r, 1200)); }
+    }
+    if (lastErr) throw lastErr;
+    await openTransport(tr, device.name || "your Puffco");
+  } catch (e) {
+    if (e.name === "NotFoundError" && !all) {
+      S.busy = false;
+      if (await dialog("Didn't see your Puffco?", "If you renamed it (like “Gandolf”), it may not show in the short list. Show every nearby Bluetooth device instead?", { ok: "Show all" }))
+        return connect({ chooser: true, all: true });
+    } else if (e.name !== "NotFoundError") {
+      log(`Connect failed: ${e.message}`);
+      await dialog("Couldn't connect", `${e.message}\n\nCheck that the Puffco is awake, the official Puffco app isn't connected to it right now (close it or press Disconnect there), and try again.`, { cancel: null });
+    }
+  } finally { S.busy = false; render(); }
+}
+
+async function connectDemo() {
+  S.demo = true; S.busy = true; S.waitStart = performance.now(); S.waitLabel = "Starting demo"; render();
+  try {
+    if (!S.sim) S.sim = new SimProxy({ followCycle: true });
+    S.sim.connected = true;
+    log("Demo mode: a simulated Puffco Proxy (nothing is heating).");
+    await openTransport(S.sim, "the demo Proxy");
+  } finally { S.busy = false; render(); }
+}
+
+function disconnect(reason = "") {
+  if (S.running) return;
+  if (S.transport) S.transport.disconnect();
+  S.p = null; S.transport = null; S.status = {};
+  if (reason) log(reason);
+  render();
+}
+
+// release the Puffco when the user switches to another app, and grab it back on return
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    if (connected() && !S.running && !S.demo && $("optRelease").checked) {
+      S.releaseTimer = setTimeout(() => {
+        if (document.visibilityState === "hidden" && !S.running && connected()) {
+          S.releasedForSwitch = true; disconnect("Let go of the Puffco while you're in another app.");
+        }
+      }, 1500);
+    } else if (S.running) log("Heads-up: keep Heat Seeker open during a session; some phones pause apps in the background.");
+  } else {
+    clearTimeout(S.releaseTimer);
+    if (S.running) wake(true);
+    if (S.releasedForSwitch && !connected()) { S.releasedForSwitch = false; log("Welcome back - reconnecting…"); connect(); }
+  }
+});
+
+// ------------------------------------------------------------------ idle polling
+let pollBusy = false;
+async function poll(first = false) {
+  if (!connected() || S.running || pollBusy) return;
+  pollBusy = true;
+  try {
+    const p = S.p, s = S.status;
+    const c = await p.liveTempC();
+    s.temp = c === null ? null : cToF(c);
+    s.st = await p.state();
+    s.bat = await p.battery();
+    if (first || s.name === undefined) { s.name = await p.name(); s.chamber = await p.chamber(); renderVapor(); }
+    if (first || !s.dabsAt || Date.now() - s.dabsAt > 30000) { s.dabs = await p.dabs(); s.dabsAt = Date.now(); }
+  } catch (e) {} finally { pollBusy = false; }
+}
+setInterval(poll, 2000);
+
+// ------------------------------------------------------------------ curves
+const BUILTIN = {
+  "Low to high 430-600": { points: DEFAULT_CURVE.points, vapor: "keep" },
+  "Stair step 450-600": { points: [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]], vapor: "keep" },
+};
+function curves() { const c = store.get("curves", null); if (c) return c; store.set("curves", BUILTIN); return { ...BUILTIN }; }
+function saveCurves(c) { store.set("curves", c); }
+function refreshCurveSel(select) {
+  const sel = $("curveSel"), c = curves();
+  sel.innerHTML = '<option value="">(unsaved curve)</option>' + Object.keys(c).sort().map((n) => `<option>${escapeHtml(n)}</option>`).join("");
+  sel.value = select ?? S.curveName ?? "";
+}
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+function loadCurve(name) {
+  const c = curves()[name];
+  if (!c) { S.curveName = null; return; }
+  S.curveName = name; S.points = c.points.map((p) => [...p]); S.vapor = c.vapor || "keep"; S.sel = null;
+  renderVapor(); onCurveChange();
+}
+async function saveCurve(ask = false) {
+  if (S.running) return;
+  let name = S.curveName;
+  if (ask || !name) {
+    name = await dialog("Save curve", "Name for this curve:", { input: name || "", ok: "Save" });
+    if (!name) return;
+    name = name.trim().slice(0, 40);
+    if (!name) return;
+    if (curves()[name] && name !== S.curveName && !(await dialog("Replace?", `“${name}” already exists. Replace it?`, { ok: "Replace" }))) return;
+  }
+  const c = curves(); c[name] = { points: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]), vapor: S.vapor };
+  saveCurves(c); S.curveName = name; refreshCurveSel(name); onCurveChange(); toast(`Saved “${name}”`);
+}
+async function deleteCurve() {
+  const name = S.curveName; if (!name) return;
+  if (!(await dialog("Delete curve", `Delete “${name}”?`, { ok: "Delete" }))) return;
+  const c = curves(); delete c[name]; saveCurves(c); S.curveName = null; refreshCurveSel(""); onCurveChange(); toast(`Deleted “${name}”`, "warn");
+}
+function b64url(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); return decodeURIComponent(escape(atob(s))); }
+async function shareCurve() {
+  const name = S.curveName || "Shared curve";
+  const payload = b64url(JSON.stringify({ n: name, v: S.vapor, p: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]) }));
+  const url = location.origin + location.pathname + "#c=" + payload;
+  try {
+    if (navigator.share) { await navigator.share({ title: `Heat Seeker curve: ${name}`, url }); return; }
+  } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); toast("Link copied - open it on your other device"); }
+  catch (e) { await dialog("Share link", url, { cancel: null }); }
+}
+async function importFromHash() {
+  const m = location.hash.match(/#c=([\w-]+)/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname);
+  try {
+    const d = JSON.parse(unb64url(m[1]));
+    const curve = validateCurve({ points: d.p, vapor: d.v });
+    const name = (d.n || "Shared curve").slice(0, 40);
+    if (await dialog("Import curve?", `Add “${name}” (${curve.points.at(-1)[0]} s, ${curve.points[0][1]}→${Math.max(...curve.points.map((p) => p[1]))}°F) to your library?`, { ok: "Import" })) {
+      const c = curves(); c[name] = { points: d.p, vapor: d.v || "keep" }; saveCurves(c);
+      refreshCurveSel(name); loadCurve(name); toast(`Imported “${name}”`);
+    }
+  } catch (e) { toast("That curve link is broken", "err"); }
+}
+function exportAll() {
+  const blob = new Blob([JSON.stringify({ app: "Heat Seeker", curves: curves() }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "heat-seeker-curves.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function importFile(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    let incoming = data.curves || {};
+    if (data.points) incoming = { [data.name || file.name.replace(/\.json$/i, "")]: { points: data.points, vapor: data.vapor || "keep" } };
+    const c = curves(); let n = 0;
+    for (const [name, cv] of Object.entries(incoming)) { try { validateCurve(cv); c[name] = { points: cv.points, vapor: cv.vapor || "keep" }; n++; } catch (e) {} }
+    saveCurves(c); refreshCurveSel(); toast(`Imported ${n} curve${n === 1 ? "" : "s"}`);
+  } catch (e) { toast("Couldn't read that file", "err"); }
+}
+
+// ------------------------------------------------------------------ vapor
+const VAPOR = [["keep", "Keep"], ["smooth", "Smooth"], ["bold", "Bold"], ["intense", "Intense"], ["extreme", "Extreme"]];
+function renderVapor() {
+  const seg = $("vaporSeg"), show3dxl = S.status.chamber === 2;
+  if (S.vapor === "extreme" && !show3dxl && connected()) S.vapor = "intense";
+  seg.innerHTML = "";
+  for (const [k, label] of VAPOR) {
+    if (k === "extreme" && !show3dxl) continue;
+    const b = document.createElement("button");
+    b.className = "btn" + (S.vapor === k ? " on" : ""); b.textContent = label; b.disabled = S.running;
+    b.onclick = () => { S.vapor = k; renderVapor(); onCurveChange(); };
+    seg.appendChild(b);
+  }
+  $("vaporHint").textContent = S.vapor === "keep" ? "Uses whatever vapor mode the borrowed slot already has."
+    : `Same as ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} in the Puffco app${S.vapor === "extreme" ? " (3DXL chamber only)" : ""}.`;
+}
+
+// ------------------------------------------------------------------ graph editor
+const G = $("graph"), gx = G.getContext("2d");
+const M = { l: 44, r: 12, t: 14, b: 26 };
+function gsize() {
+  const r = G.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (G.width !== Math.round(r.width * dpr) || G.height !== Math.round(r.height * dpr)) {
+    G.width = Math.round(r.width * dpr); G.height = Math.round(r.height * dpr);
+  }
+  gx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [r.width, r.height];
+}
+const tx = (t) => M.l + t / S.view * (G.clientWidth - M.l - M.r);
+const fy = (f) => M.t + (ABS_MAX_F - f) / (ABS_MAX_F - ABS_MIN_F) * (G.clientHeight - M.t - M.b);
+const xt = (x) => (x - M.l) / (G.clientWidth - M.l - M.r) * S.view;
+const yf = (y) => ABS_MAX_F - (y - M.t) / (G.clientHeight - M.t - M.b) * (ABS_MAX_F - ABS_MIN_F);
+
+function rrect(x, y, w, h, r) { gx.beginPath(); gx.roundRect ? gx.roundRect(x, y, w, h, r) : gx.rect(x, y, w, h); }
+function drawGraph() {
+  const [w, h] = gsize();
+  const rows = S.liveRows || [];
+  const latest = Math.max(S.nowT || 0, ...rows.map((r) => r.t));
+  if (S.drag === null) {
+    const need = Math.max(latest + 15, S.points.at(-1)[0] + 10);
+    S.view = Math.max(T_VIEW, Math.ceil(need / 10) * 10);
+  }
+  const x0 = M.l, x1 = w - M.r, y0 = M.t, y1 = h - M.b, pts = S.points;
+  gx.clearRect(0, 0, w, h);
+  // area under curve
+  gx.beginPath(); gx.moveTo(tx(pts[0][0]), y1);
+  for (const [t, f] of pts) gx.lineTo(tx(t), fy(f));
+  gx.lineTo(tx(pts.at(-1)[0]), y1); gx.closePath(); gx.fillStyle = C.fill; gx.fill();
+  // grid
+  gx.font = "11px system-ui, sans-serif"; gx.lineWidth = 1;
+  for (let f = ABS_MIN_F; f <= ABS_MAX_F; f += 20) {
+    const y = fy(f); gx.strokeStyle = C.grid; gx.beginPath(); gx.moveTo(x0, y); gx.lineTo(x1, y); gx.stroke();
+    gx.fillStyle = C.muted; gx.textAlign = "right"; gx.textBaseline = "middle"; gx.fillText(`${f}°`, x0 - 6, y);
+  }
+  if (S.view > T_MAX) { gx.fillStyle = "#171a22"; gx.fillRect(tx(T_MAX), y0, x1 - tx(T_MAX), y1 - y0); }
+  const step = S.view <= 100 ? 10 : 20;
+  gx.textAlign = "center"; gx.textBaseline = "top";
+  for (let t = 0; t <= S.view; t += step) {
+    const x = tx(t); gx.strokeStyle = C.grid; gx.beginPath(); gx.moveTo(x, y0); gx.lineTo(x, y1); gx.stroke();
+    gx.fillStyle = C.muted; gx.fillText(`${t}s`, x, y1 + 6);
+  }
+  // live traces
+  const line = (arr, color, width, dash) => {
+    if (arr.length < 2) return;
+    gx.strokeStyle = color; gx.lineWidth = width; gx.setLineDash(dash || []); gx.lineJoin = gx.lineCap = "round";
+    gx.beginPath(); arr.forEach(([t, f], i) => (i ? gx.lineTo(tx(t), fy(f)) : gx.moveTo(tx(t), fy(f)))); gx.stroke(); gx.setLineDash([]);
+  };
+  line(rows.filter((r) => r.dev !== null).map((r) => [r.t, r.dev]), C.target, 2, [6, 4]);
+  line(rows.filter((r) => r.bowl !== null).map((r) => [r.t, r.bowl]), C.accent, 3);
+  if (S.nowT !== null && S.nowT !== undefined && S.nowT >= 0) {
+    const x = tx(S.nowT); gx.strokeStyle = C.now; gx.lineWidth = 2; gx.beginPath(); gx.moveTo(x, y0); gx.lineTo(x, y1); gx.stroke();
+    rrect(x - 17, y0 + 2, 34, 16, 6); gx.fillStyle = C.now; gx.fill();
+    gx.fillStyle = C.bg; gx.font = "bold 10px system-ui"; gx.textBaseline = "middle"; gx.fillText("now", x, y0 + 10);
+  }
+  // curve
+  gx.lineWidth = 3; gx.lineCap = "round";
+  for (let i = 1; i < pts.length; i++) {
+    const [t0, f0] = pts[i - 1], [t1, f1] = pts[i];
+    gx.strokeStyle = t1 > t0 && (f1 - f0) / (t1 - t0) > STEEP_FPS ? C.steep : C.curve;
+    gx.beginPath(); gx.moveTo(tx(t0), fy(f0)); gx.lineTo(tx(t1), fy(f1)); gx.stroke();
+  }
+  gx.setLineDash([2, 4]); gx.lineWidth = 2; gx.strokeStyle = C.curve; gx.beginPath();
+  gx.moveTo(tx(pts.at(-1)[0]), fy(pts.at(-1)[1])); gx.lineTo(tx(pts.at(-1)[0]) + 26, fy(pts.at(-1)[1])); gx.stroke(); gx.setLineDash([]);
+  // points (labels skip when they'd collide with a neighbour; the selected one always shows)
+  const labelBoxes = [];
+  pts.forEach(([t, f], i) => {
+    const x = tx(t), y = fy(f), on = i === S.sel;
+    if (on) { gx.fillStyle = "#3a3218"; gx.beginPath(); gx.arc(x, y, 14, 0, 7); gx.fill(); }
+    gx.fillStyle = C.plot; gx.strokeStyle = on ? C.sel : C.curve; gx.lineWidth = 2.5;
+    gx.beginPath(); gx.arc(x, y, 7.5, 0, 7); gx.fill(); gx.stroke();
+    gx.fillStyle = on ? C.sel : "#fff"; gx.beginPath(); gx.arc(x, y, 3.5, 0, 7); gx.fill();
+    const label = `${Math.round(f)}°` + (on ? `  ${Math.round(t)}s` : "");
+    gx.font = "bold 11px system-ui"; const tw = gx.measureText(label).width;
+    let lx = i === 0 ? x + 18 : x; lx = Math.min(Math.max(lx, x0 + tw / 2 + 6), x1 - tw / 2 - 6);
+    const box = [lx - tw / 2 - 6, y - 29, lx + tw / 2 + 6, y - 11];
+    const clash = labelBoxes.some((bx) => box[0] < bx[2] + 2 && box[2] > bx[0] - 2 && box[1] < bx[3] && box[3] > bx[1]);
+    if (clash && !on) return;
+    labelBoxes.push(box);
+    rrect(box[0], box[1], tw + 12, 18, 6); gx.fillStyle = on ? C.sel : C.hi; gx.fill();
+    gx.fillStyle = on ? C.bg : C.text; gx.textAlign = "center"; gx.textBaseline = "middle"; gx.fillText(label, lx, y - 20);
+  });
+  gx.strokeStyle = C.border; gx.lineWidth = 1; gx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0);
+  // hover readout (mouse)
+  if (S.hover && S.drag === null) {
+    const [hx] = S.hover;
+    if (hx >= x0 && hx <= x1) {
+      const t = xt(hx), cf = setpointAt({ points: S.points }, t);
+      gx.strokeStyle = C.border; gx.setLineDash([2, 3]); gx.beginPath(); gx.moveTo(hx, y0); gx.lineTo(hx, y1); gx.stroke(); gx.setLineDash([]);
+      let txt = `${Math.round(t)}s · curve ${Math.round(cf)}°F`;
+      const near = rows.filter((r) => r.bowl !== null).reduce((a, r) => (!a || Math.abs(r.t - t) < Math.abs(a.t - t) ? r : a), null);
+      if (near && Math.abs(near.t - t) < 2) txt += ` · bowl ${near.bowl}°F`;
+      gx.font = "bold 11px system-ui"; const tw = gx.measureText(txt).width;
+      rrect(x1 - tw - 22, y0 + 6, tw + 16, 20, 7); gx.fillStyle = C.hi; gx.fill();
+      gx.fillStyle = C.text; gx.textAlign = "left"; gx.textBaseline = "middle"; gx.fillText(txt, x1 - tw - 14, y0 + 16);
+    }
+  }
+}
+
+function hit(x, y) {
+  let best = null, bd = 22;
+  S.points.forEach(([t, f], i) => { const d = Math.hypot(tx(t) - x, fy(f) - y); if (d < bd) { best = i; bd = d; } });
+  return best;
+}
+function setPoint(i, t, f, fine = false) {
+  const pts = S.points, stepF = fine ? 1 : 5;
+  f = Math.max(ABS_MIN_F, Math.min(ABS_MAX_F, Math.round(f / stepF) * stepF));
+  if (i === 0) t = 0;
+  else { const lo = pts[i - 1][0] + 1, hi = i + 1 < pts.length ? pts[i + 1][0] - 1 : T_MAX; t = Math.max(lo, Math.min(hi, Math.round(t))); }
+  pts[i] = [t, f]; onCurveChange();
+}
+function addPointAt(t, f) {
+  t = Math.round(t);
+  if (t <= 0 || t > T_MAX || S.points.some((p) => Math.abs(p[0] - t) < 1)) return false;
+  f = Math.max(ABS_MIN_F, Math.min(ABS_MAX_F, Math.round(f / 5) * 5));
+  S.points.push([t, f]); S.points.sort((a, b) => a[0] - b[0]);
+  S.sel = S.points.findIndex((p) => p[0] === t); onCurveChange(); return true;
+}
+function deletePoint(i) {
+  if (i === null || i === 0 || S.points.length <= 2) return false;
+  S.points.splice(i, 1); S.sel = null; onCurveChange(); return true;
+}
+let lp = null, lastTap = { t: 0, x: 0, y: 0 };
+const pos = (e) => { const r = G.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+G.addEventListener("pointerdown", (e) => {
+  if (S.running) return;
+  const [x, y] = pos(e), i = hit(x, y);
+  S.sel = i; S.drag = i; S.downAt = [x, y]; S.moved = false;
+  if (i !== null) {
+    G.setPointerCapture(e.pointerId);
+    clearTimeout(lp);
+    if (e.pointerType !== "mouse") lp = setTimeout(() => { if (!S.moved && deletePoint(i)) { S.drag = null; navigator.vibrate && navigator.vibrate(30); toast("Point removed", "warn"); } }, 600);
+  } else {
+    const now = performance.now();
+    if (now - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { addPointAt(xt(x), yf(y)); lastTap.t = 0; }
+    else lastTap = { t: now, x, y };
+  }
+  onCurveChange();
+});
+G.addEventListener("pointermove", (e) => {
+  const [x, y] = pos(e);
+  if (e.pointerType === "mouse") { S.hover = [x, y]; G.style.cursor = !S.running && hit(x, y) !== null ? "grab" : "crosshair"; }
+  if (S.drag === null || S.running) { if (e.pointerType === "mouse") drawGraph(); return; }
+  if (Math.hypot(x - S.downAt[0], y - S.downAt[1]) > 5) { S.moved = true; clearTimeout(lp); }
+  if (S.moved) setPoint(S.drag, xt(x), yf(y), e.shiftKey);
+});
+const endDrag = () => { clearTimeout(lp); S.drag = null; drawGraph(); };
+G.addEventListener("pointerup", endDrag); G.addEventListener("pointercancel", endDrag);
+G.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { S.hover = null; drawGraph(); } });
+G.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!S.running) deletePoint(hit(...pos(e))); });
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea, dialog")) return;
+  if (e.key === "b" || e.key === "B") return boost();
+  if (e.key === "Escape") return stop();
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); return saveCurve(); }
+  if (S.sel === null || S.running) return;
+  const [t, f] = S.points[S.sel], fine = e.shiftKey;
+  const k = { ArrowUp: [0, fine ? 1 : 5], ArrowDown: [0, fine ? -1 : -5], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (k) { e.preventDefault(); setPoint(S.sel, t + k[0], f + k[1], true); }
+});
+
+function onCurveChange() {
+  const pts = S.points, i = S.sel;
+  $("ptT").textContent = i !== null && pts[i] ? `${Math.round(pts[i][0])} s` : "–";
+  $("ptF").textContent = i !== null && pts[i] ? `${Math.round(pts[i][1])}°F` : "–";
+  $("ptHint").textContent = i === null ? "Tap a point on the graph to edit it." : `Point ${i + 1} of ${pts.length}${i === 0 ? " · the start point stays at 0 s" : ""}`;
+  let steepest = 0;
+  for (let k = 1; k < pts.length; k++) if (pts[k][0] > pts[k - 1][0]) steepest = Math.max(steepest, (pts[k][1] - pts[k - 1][1]) / (pts[k][0] - pts[k - 1][0]));
+  $("chipRange").textContent = `${Math.round(pts[0][1])}° → ${Math.round(Math.max(...pts.map((p) => p[1])))}°F`;
+  $("chipLen").textContent = `${Math.round(pts.at(-1)[0])} s`;
+  $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (steepest > STEEP_FPS ? " warn" : "");
+  $("chipVapor").textContent = S.vapor === "keep" ? "vapor: slot default" : `vapor: ${S.vapor[0].toUpperCase() + S.vapor.slice(1)}`;
+  $("curveTitle").textContent = S.curveName || "Untitled curve";
+  drawGraph();
+}
+document.querySelectorAll(".stepper button").forEach((b) => b.addEventListener("click", () => {
+  if (S.sel === null || S.running) return;
+  const [k, d] = b.dataset.d.split(","), [t, f] = S.points[S.sel];
+  setPoint(S.sel, t + (k === "t" ? +d : 0), f + (k === "f" ? +d : 0), true);
+}));
+
+// ------------------------------------------------------------------ gauge
+const GA = $("gauge"), ga = GA.getContext("2d");
+let gaugeKey = "";
+function drawGauge(temp, target, l1, l2) {
+  const key = [temp && Math.round(temp), target && Math.round(target), l1, l2].join("|");
+  if (key === gaugeKey) return; gaugeKey = key;
+  const dpr = window.devicePixelRatio || 1, w = 210, h = 182;
+  GA.width = w * dpr; GA.height = h * dpr; ga.setTransform(dpr, 0, 0, dpr, 0, 0); ga.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = 100, r = 82, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+  const frac = (f) => Math.max(0, Math.min(1, (f - 70) / (620 - 70)));
+  ga.lineCap = "round"; ga.lineWidth = 13;
+  ga.strokeStyle = C.hi; ga.beginPath(); ga.arc(cx, cy, r, a0, a0 + span); ga.stroke();
+  if (temp !== null && temp !== undefined) {
+    ga.strokeStyle = temp < 300 ? C.curve : temp < 450 ? C.sel : temp < 560 ? C.accent : C.steep;
+    ga.beginPath(); ga.arc(cx, cy, r, a0, a0 + span * frac(temp)); ga.stroke();
+  }
+  if (target) {
+    const a = a0 + span * frac(target);
+    ga.strokeStyle = C.target; ga.lineWidth = 3;
+    ga.beginPath(); ga.moveTo(cx + (r - 13) * Math.cos(a), cy + (r - 13) * Math.sin(a)); ga.lineTo(cx + (r + 9) * Math.cos(a), cy + (r + 9) * Math.sin(a)); ga.stroke();
+  }
+  ga.textAlign = "center"; ga.textBaseline = "middle";
+  ga.fillStyle = C.text; ga.font = "800 40px system-ui"; ga.fillText(temp === null || temp === undefined ? "--" : `${Math.round(temp)}°`, cx, cy - 6);
+  ga.fillStyle = C.dim; ga.font = "600 12px system-ui"; ga.fillText(l1, cx, cy + 26);
+  ga.fillStyle = target ? C.target : C.dim; ga.font = "700 12px system-ui"; ga.fillText(l2, cx, cy + 44);
+}
+
+// ------------------------------------------------------------------ session
+async function start() {
+  if (!connected() || S.running) return;
+  let curve;
+  try { curve = validateCurve({ name: S.curveName || "Untitled", vapor: S.vapor, points: S.points }); }
+  catch (e) { return dialog("Can't start", e.message, { cancel: null }); }
+  const tail = Math.max(0, +$("optTail").value || 0), len = curve.points.at(-1)[0];
+  if (len + tail > MAX_SESSION_S)
+    return dialog("Too long", `The Puffco allows at most ${MAX_SESSION_S} s per session.\n\nYour curve is ${len} s plus ${tail} s hold. Shorten one so they add up to ${MAX_SESSION_S} s or less.`, { cancel: null });
+  const peak = Math.max(...curve.points.map((p) => p[1]));
+  const vap = S.vapor === "keep" ? "" : ` in ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} mode`;
+  const ok = await dialog(S.demo ? "Start demo session?" : "Start heating?",
+    `Preheat to ${curve.points[0][1]}°F, follow the curve to ${peak}°F over ${len} s, then hold ${tail} s${vap}.` +
+    (curve.steep.length ? "\n\nSome parts are steeper than the heater can follow (red on the graph)." : "") +
+    (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
+  if (!ok) return;
+  try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
+  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail }, log);
+  S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
+  $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
+  wake(true); render();
+  let outcome = "error";
+  try { outcome = await S.runner.run(); }
+  catch (e) { log(`Session error: ${e.message}`); try { await S.p.write("/p/app/mc", new Uint8Array([8])); } catch (e2) {} }
+  finally {
+    try { await S.runner.cleanup(); } catch (e) { log(`Restore problem: ${e.message}`); }
+    S.lastRows = S.runner.rows; S.running = false; wake(false); beep(3);
+    $("btnCsv").hidden = !S.lastRows.length;
+    const msg = { finished: "Session finished", stopped: "Stopped", "device-ended": "The Puffco ended the session",
+      "link-lost": "Bluetooth link lost", "no-readings": "Stopped: no readings" }[outcome] || "Session ended";
+    toast(msg, outcome === "finished" ? "ok" : "warn");
+    $("phase").textContent = outcome === "finished" ? "Done. The orange line shows what the bowl actually did." : msg + ".";
+    render();
+  }
+}
+function boost() {
+  const r = S.runner;
+  if (!S.running || !r || r.curveStartEl === null) return;
+  r.boostDevice(); toast("Boost sent", "warn");
+}
+function stop() { if (S.running && S.runner) { $("phase").textContent = "Stopping…"; S.runner.stop(); } }
+function countSession() {
+  const st = store.get("stats", { sessions: 0, days: {} }), d = new Date().toISOString().slice(0, 10);
+  st.sessions++; st.days[d] = (st.days[d] || 0) + 1; store.set("stats", st);
+}
+function downloadCsv() {
+  const rows = S.lastRows || [];
+  const csv = "seconds,phase,curve_F,device_target_F,bowl_F,state\n" + rows.map((r) => [r.el, r.phase, r.sp, r.dev ?? "", r.bowl ?? "", r.st ?? ""].join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `heat-seeker-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`; a.click();
+}
+
+// ------------------------------------------------------------------ render loop
+function render() {
+  const con = connected(), run = S.running, s = S.status;
+  // header pill
+  let dot = C.muted, txt = "Offline";
+  if (S.busy) { dot = C.sel; txt = `${S.waitLabel}… ${Math.round((performance.now() - S.waitStart) / 1000)}s`; }
+  else if (run) { dot = C.accent; txt = `${s.name || "Puffco"} · heating`; }
+  else if (con) { dot = C.now; txt = `${s.name || (S.demo ? "Demo Proxy" : "Puffco")} · connected`; }
+  else if (S.releasedForSwitch) { txt = "Released for the Puffco app"; }
+  $("dot").style.background = dot; $("conn").textContent = txt;
+  const bat = con && s.bat !== null && s.bat !== undefined ? Math.round(s.bat) : null;
+  $("batt").hidden = bat === null;
+  if (bat !== null) { $("batt").querySelector("i").style.setProperty("--lvl", `${Math.max(0, Math.min(100, bat))}%`); $("battTxt").textContent = `${bat}%`; }
+  $("sub").textContent = `Slot ${$("optSlot").value} is borrowed during sessions · max ${MAX_SESSION_S} s`;
+  // buttons
+  $("btnConnect").disabled = con || S.busy; $("btnConnect").textContent = S.device && !con ? "Reconnect" : "Connect";
+  $("btnDisconnect").disabled = !con || run;
+  $("btnStart").disabled = !con || run;
+  const canBoost = run && S.runner && S.runner.curveStartEl !== null;
+  $("btnBoost").disabled = $("barBoost").disabled = !canBoost;
+  $("btnStop").disabled = $("barStop").disabled = !run;
+  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "curveSel", "optSlot", "optTail", "optWarn"]) $(id).disabled = run;
+  $("demoHint").hidden = con || run;
+  // stats
+  const st = store.get("stats", { sessions: 0, days: {} });
+  $("stLife").textContent = con && s.dabs !== null && s.dabs !== undefined ? s.dabs.toLocaleString() : "–";
+  $("stToday").textContent = st.days[new Date().toISOString().slice(0, 10)] || 0;
+  $("stTotal").textContent = st.sessions;
+  // session
+  const r = S.runner;
+  if (run && r && r.rows.length) {
+    const last = r.rows.at(-1), cs = r.curveStartEl;
+    drawGauge(last.bowl, last.dev || last.sp, last.phase.toUpperCase(), `target ${last.dev || last.sp}°F`);
+    $("phase").textContent = { preheat: "Preheating to your first point…", ramp: `Following your curve · aiming for ${last.sp}°F`, hold: `Holding at ${last.sp}°F` }[last.phase] || last.phase;
+    if (cs !== null) {
+      if (!S.counted) { S.counted = true; countSession(); }
+      if (!S.alertReady) { S.alertReady = true; beep(2); }
+      const left = r.timeLeft(last.el - cs), warnS = +$("optWarn").value || 12;
+      if (left <= warnS && !S.alertWarn) { S.alertWarn = true; beep(2); } else if (left > warnS + 2) S.alertWarn = false;
+      $("count").textContent = `${Math.max(0, Math.round(left))} s left`; $("count").style.color = left <= warnS ? C.sel : C.text;
+      $("barT").firstChild.textContent = `${Math.max(0, Math.round(left))} s left`;
+      S.liveRows = r.rows.filter((x) => x.el >= cs).map((x) => ({ t: x.el - cs, bowl: x.bowl, dev: x.dev }));
+      S.nowT = last.el - cs;
+    } else { $("count").textContent = "preheating"; $("count").style.color = C.dim; $("barT").firstChild.textContent = "Preheating"; }
+    $("barS").textContent = `${last.bowl ?? "--"}° now · aiming ${last.sp}°`;
+    drawGraph();
+  } else if (run) {
+    drawGauge(null, null, "STARTING", ""); $("count").textContent = ""; $("barT").firstChild.textContent = "Starting…"; $("barS").textContent = "";
+  } else {
+    drawGauge(con ? s.temp : null, null, con ? (STATE_NAMES[s.st] || "idle").toUpperCase() : "OFFLINE", "bowl temperature");
+    $("count").textContent = "";
+  }
+  $("bar").classList.toggle("show", run);
+}
+setInterval(render, 250);
+
+function showNotice(msg) { const n = $("notice"); n.textContent = msg; n.classList.add("show"); }
+
+// ------------------------------------------------------------------ wire up
+$("btnConnect").onclick = () => connect({ chooser: false });
+$("btnDisconnect").onclick = () => { S.releasedForSwitch = false; disconnect("Disconnected."); S.demo = false; };
+$("btnStart").onclick = start;
+$("btnBoost").onclick = $("barBoost").onclick = boost;
+$("btnStop").onclick = $("barStop").onclick = stop;
+$("demoLink").onclick = (e) => { e.preventDefault(); S.demo = true; connectDemo(); };
+$("curveSel").onchange = (e) => { if (e.target.value) loadCurve(e.target.value); else { S.curveName = null; onCurveChange(); } };
+$("btnNew").onclick = () => { S.curveName = null; S.points = DEFAULT_CURVE.points.map((p) => [...p]); S.vapor = "keep"; S.sel = null; refreshCurveSel(""); renderVapor(); onCurveChange(); };
+$("btnSave").onclick = () => saveCurve(false);
+$("btnSaveAs").onclick = () => saveCurve(true);
+$("btnDelete").onclick = deleteCurve;
+$("btnShare").onclick = shareCurve;
+$("btnExport").onclick = exportAll;
+$("btnImport").onclick = () => $("importFile").click();
+$("importFile").onchange = (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; };
+$("btnAddPt").onclick = () => {
+  if (S.running) return;
+  const pts = S.points, i = S.sel ?? pts.length - 1;
+  let t, f;
+  if (i < pts.length - 1) { t = (pts[i][0] + pts[i + 1][0]) / 2; f = (pts[i][1] + pts[i + 1][1]) / 2; }
+  else { t = Math.min(T_MAX, pts[i][0] + 10); f = pts[i][1]; }
+  if (!addPointAt(t, f)) toast("No room for another point there", "warn");
+};
+$("btnDelPt").onclick = () => { if (!deletePoint(S.sel)) toast("Pick a point (not the first one) to remove", "warn"); };
+$("btnCsv").onclick = (e) => { e.preventDefault(); downloadCsv(); };
+for (const id of ["optSlot", "optTail", "optWarn", "optAlerts", "optWake", "optRelease"]) {
+  const el = $(id), key = "opt." + id, saved = store.get(key, null);
+  if (saved !== null) { if (el.type === "checkbox") el.checked = saved; else el.value = saved; }
+  el.addEventListener("change", () => store.set(key, el.type === "checkbox" ? el.checked : el.value));
+}
+window.addEventListener("resize", () => drawGraph());
+window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefault(); e.returnValue = ""; } });
+
+if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser, so only the demo works here. Use Chrome on Android, or Chrome / Edge on a computer (on iPhone: the Bluefy browser).");
+refreshCurveSel("");
+renderVapor();
+onCurveChange();
+render();
+importFromHash();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

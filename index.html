@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<meta name="description" content="Heat Seeker - custom heat curves for your Puffco. Created by TeejTimes & 906grown.">
+<title>Heat Seeker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #0e1014; --card: #161920; --hi: #1c2029; --plot: #12151b; --border: #252a35; --grid: #1f242e;
+    --text: #e9ecf2; --dim: #8d95a8; --muted: #555d70; --accent: #ff8a3d; --curve: #5aa9ff;
+    --sel: #ffc94d; --steep: #f87171; --target: #a78bfa; --now: #34d399;
+    --green: #1f9d55; --amber: #c98a12; --red: #d64545; --blue: #2b5ea8; --neutral: #2a303c;
+    --r: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 84px); }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 12px; }
+
+  /* header */
+  header { display: flex; align-items: center; gap: 10px; padding: 4px 2px 12px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .titles { flex: 1; min-width: 0; }
+  .titles h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
+  .titles .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { display: flex; align-items: center; gap: 7px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .batt { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); font-weight: 500; }
+  .batt i { display: inline-block; width: 20px; height: 10px; border: 1px solid var(--dim); border-radius: 2px; position: relative; }
+  .batt i::after { content: ""; position: absolute; left: 1px; top: 1px; bottom: 1px; width: var(--lvl, 0%); background: var(--green); border-radius: 1px; }
+
+  /* layout */
+  .grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  .left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 1fr 360px; align-items: start; }
+    .left { position: sticky; top: 12px; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 1px; color: var(--dim); text-transform: uppercase; }
+  .side { display: flex; flex-direction: column; gap: 12px; }
+
+  /* buttons */
+  .btn { border-radius: 11px; padding: 10px 14px; background: var(--neutral); font-weight: 700; font-size: 14px;
+    transition: filter .12s, transform .05s; touch-action: manipulation; }
+  .btn:hover { filter: brightness(1.12); } .btn:active { transform: scale(.98); filter: brightness(1.2); }
+  .btn:disabled { background: #20242d !important; color: var(--muted) !important; cursor: default; filter: none; transform: none; }
+  .btn.blue { background: var(--blue); } .btn.green { background: var(--green); } .btn.amber { background: var(--amber); }
+  .btn.red { background: var(--red); } .btn.ghost { background: transparent; border: 1px solid var(--border); }
+  .btn.big { padding: 15px; font-size: 18px; width: 100%; letter-spacing: .5px; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg .btn { flex: 1; padding: 8px 6px; font-size: 13px; }
+  .seg .btn.on { background: var(--blue); }
+
+  /* gauge */
+  .gauge-wrap { display: grid; place-items: center; }
+  #gauge { width: 210px; height: 182px; }
+  #phase { text-align: center; color: var(--dim); min-height: 20px; margin-top: -4px; }
+  #count { text-align: center; font-size: 20px; font-weight: 800; min-height: 30px; margin: 2px 0 10px; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 8px; }
+
+  /* graph */
+  .graph-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .graph-head h3 { margin: 0; font-size: 17px; flex: 1; min-width: 140px; }
+  .chip { background: var(--hi); color: var(--dim); border-radius: 8px; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
+  .chip.warn { color: var(--steep); }
+  #graph { width: 100%; height: 320px; display: block; background: var(--plot); border-radius: 10px; touch-action: none; }
+  @media (min-width: 900px) { #graph { height: 460px; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; color: var(--dim); font-size: 12px; }
+  .legend span::before { content: ""; display: inline-block; width: 16px; height: 3px; border-radius: 2px;
+    background: var(--c); margin-right: 6px; vertical-align: middle; }
+
+  /* forms */
+  select, input[type=number] { width: 100%; background: var(--hi); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px; font: inherit; }
+  label.set { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+  label.set input[type=number], label.set select { width: 92px; }
+  .toggle { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; gap: 10px; }
+  .toggle input { width: 44px; height: 24px; appearance: none; background: var(--neutral); border-radius: 999px; position: relative; flex: none; cursor: pointer; }
+  .toggle input::after { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: var(--dim); transition: .15s; }
+  .toggle input:checked { background: var(--blue); } .toggle input:checked::after { left: 23px; background: #fff; }
+  .small { color: var(--muted); font-size: 12px; }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button { width: 38px; height: 38px; border-radius: 10px; background: var(--neutral); font-size: 20px; font-weight: 700; }
+  .stepper output { min-width: 64px; text-align: center; font-weight: 700; font-size: 17px; }
+  .pt-grid { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--hi); border-radius: 10px; padding: 10px; }
+  .stat b { display: block; font-size: 20px; } .stat span { color: var(--dim); font-size: 11px; }
+
+  /* activity */
+  details.act { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); }
+  details.act summary { padding: 12px 14px; cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: center; }
+  details.act summary::-webkit-details-marker { display: none; }
+  details.act summary b::before { content: "▸ "; color: var(--dim); } details.act[open] summary b::before { content: "▾ "; }
+  #last { color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  #log { margin: 0 12px 12px; background: var(--plot); border-radius: 10px; padding: 10px; max-height: 260px; overflow: auto;
+    font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--dim); white-space: pre-wrap; }
+
+  footer { color: var(--muted); font-size: 12px; padding: 16px 4px; }
+  footer b { color: var(--dim); }
+
+  /* sticky session bar (phones) */
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(14,16,20,.94); backdrop-filter: blur(8px); border-top: 1px solid var(--border);
+    display: none; gap: 8px; align-items: center; z-index: 10; }
+  #bar.show { display: flex; }
+  #bar .t { flex: 1.2; font-weight: 800; font-size: 17px; } #bar .t small { display: block; font-weight: 500; color: var(--dim); font-size: 12px; }
+  #bar .btn { flex: 1; padding: 13px 8px; }
+
+  #toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translate(-50%, calc(-100% - 40px));
+    background: #1d3a2a; color: #bff0d2; padding: 9px 16px; border-radius: 999px; font-weight: 700; font-size: 14px;
+    transition: transform .25s; z-index: 20; max-width: 90vw; text-align: center; }
+  #toast.show { transform: translate(-50%, 0); } #toast.warn { background: #3d3216; color: #ffe3a3; } #toast.err { background: #3d1d1d; color: #ffc2c2; }
+
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 18px; max-width: 420px; width: calc(100vw - 32px); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 8px; } dialog p { color: var(--dim); margin: 0 0 14px; white-space: pre-line; }
+  dialog input[type=text] { width: 100%; background: var(--hi); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; margin-bottom: 14px; }
+  .notice { background: #3d3216; color: #ffe3a3; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; display: none; }
+  .notice.show { display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 32 32"><polyline points="4,24 10,24 15,16 20,16 27,7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="titles"><h1>Heat Seeker</h1><div class="sub" id="sub">Custom heat curves for your Puffco</div></div>
+    <div class="pill"><span class="dot" id="dot"></span><span id="conn">Offline</span><span class="batt" id="batt" hidden><i></i><em id="battTxt"></em></span></div>
+  </header>
+
+  <div class="notice" id="notice"></div>
+
+  <div class="grid">
+    <div class="left">
+    <!-- graph -->
+    <section class="card">
+      <div class="graph-head">
+        <h3 id="curveTitle">Untitled curve</h3>
+        <span class="chip" id="chipVapor"></span><span class="chip" id="chipRange"></span>
+        <span class="chip" id="chipLen"></span><span class="chip" id="chipSteep"></span>
+      </div>
+      <canvas id="graph"></canvas>
+      <div class="legend">
+        <span style="--c: var(--curve)">your curve</span><span style="--c: var(--accent)">bowl temp</span>
+        <span style="--c: var(--target)">device target</span><span style="--c: var(--now)">now</span><span style="--c: var(--steep)">too steep</span>
+      </div>
+      <div class="small" style="margin-top:6px">Drag points to edit · double-tap empty space to add · long-press a point to delete</div>
+    </section>
+
+    <details class="act" id="act">
+      <summary><b>Activity</b><span id="last">Ready.</span><button class="btn ghost" id="btnCsv" style="padding:5px 10px;font-size:12px" hidden>Session CSV</button></summary>
+      <div id="log"></div>
+    </details>
+    </div>
+
+    <!-- sidebar -->
+    <div class="side">
+      <section class="card">
+        <h2>Session</h2>
+        <div class="gauge-wrap"><canvas id="gauge"></canvas></div>
+        <div id="phase">Connect to your Puffco to begin.</div>
+        <div id="count"></div>
+        <div class="row" style="margin-bottom:8px">
+          <button class="btn blue" id="btnConnect">Connect</button>
+          <button class="btn ghost" id="btnDisconnect" disabled>Disconnect</button>
+        </div>
+        <button class="btn big green" id="btnStart" disabled>START</button>
+        <div class="row" style="margin-top:8px">
+          <button class="btn amber" id="btnBoost" disabled>BOOST</button>
+          <button class="btn red" id="btnStop" disabled>STOP</button>
+        </div>
+        <div class="hint" id="demoHint"><a href="#" id="demoLink" style="color:var(--dim)">No Puffco handy? Try the demo</a></div>
+      </section>
+
+      <section class="card">
+        <h2>Curve library</h2>
+        <select id="curveSel"></select>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" id="btnNew">New</button><button class="btn" id="btnSave">Save</button>
+          <button class="btn" id="btnSaveAs">Save as</button><button class="btn" id="btnShare">Share</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ghost" id="btnExport">Export all</button><button class="btn ghost" id="btnImport">Import</button>
+          <button class="btn ghost" id="btnDelete" style="color:#f3a3a3">Delete</button>
+        </div>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+        <h2 style="margin-top:16px">Vapor mode <span style="text-transform:none;letter-spacing:0">(saved with the curve)</span></h2>
+        <div class="seg" id="vaporSeg"></div>
+        <div class="small" id="vaporHint" style="margin-top:6px"></div>
+      </section>
+
+      <section class="card">
+        <h2>Selected point</h2>
+        <div class="pt-grid">
+          <span>Time</span><div class="stepper"><button data-d="t,-1">−</button><output id="ptT">–</output><button data-d="t,1">+</button></div>
+          <span>Temp</span><div class="stepper"><button data-d="f,-5">−</button><output id="ptF">–</output><button data-d="f,5">+</button></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="btnAddPt">Add point</button><button class="btn" id="btnDelPt">Remove point</button>
+        </div>
+        <div class="small" id="ptHint" style="margin-top:6px">Tap a point on the graph to edit it.</div>
+      </section>
+
+      <section class="card">
+        <h2>Settings</h2>
+        <label class="set">Profile slot to borrow <select id="optSlot"><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
+        <label class="set">Hold at end (s) <input type="number" id="optTail" value="10" min="0" max="60" step="5"></label>
+        <label class="set">Warn before end (s) <input type="number" id="optWarn" value="12" min="5" max="30"></label>
+        <label class="toggle">Vibrate + beep alerts <input type="checkbox" id="optAlerts" checked></label>
+        <label class="toggle">Keep screen on during sessions <input type="checkbox" id="optWake" checked></label>
+        <label class="toggle">Let go of the Puffco when I switch apps <input type="checkbox" id="optRelease" checked></label>
+        <div class="small">Alerts: 2 = ready · 2 = ending soon · 3 = done. Curve + hold must fit in 120 s. The borrowed slot is restored afterwards. Letting go frees the Puffco for the official app; Heat Seeker reconnects when you come back.</div>
+      </section>
+
+      <section class="card">
+        <h2>Stats</h2>
+        <div class="stats">
+          <div class="stat"><b id="stLife">–</b><span>Lifetime dabs</span></div>
+          <div class="stat"><b id="stToday">0</b><span>Today (this app)</span></div>
+          <div class="stat"><b id="stTotal">0</b><span>All sessions (this app)</span></div>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+  <footer><b>Created by TeejTimes &amp; 906grown</b><br>Heat Seeker 1.0 · unofficial tool · never leave it heating unattended</footer>
+</div>
+
+<div id="bar">
+  <div class="t" id="barT">–<small id="barS"></small></div>
+  <button class="btn amber" id="barBoost">BOOST</button>
+  <button class="btn red" id="barStop">STOP</button>
+</div>
+<div id="toast"></div>
+
+<dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgP"></p><input type="text" id="dlgIn" hidden>
+  <div class="row"><button class="btn ghost" id="dlgNo">Cancel</button><button class="btn blue" id="dlgYes">OK</button></div></dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
