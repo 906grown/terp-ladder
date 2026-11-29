@@ -12,6 +12,8 @@ Every one stays within what the heater can actually follow (no climb faster than
 
 | Curve | Range | Length | Shape |
 |---|---|---|---|
+| Low to high 430-600 | 430 → 600°F | 100 s | the original: five even steps up the range |
+| Terp Climb 440-585 | 440 → 585°F | 100 s | low flavor hold, short pause at 480°F, then a build to a hot finish |
 | Low-Temp Terpene Savor | 420 → 490°F | 60 s | gentle, continuous climb for maximum flavor |
 | Cold Start Accelerator | 400 → 540°F | 70 s | steady climb from the bottom into a short hold |
 | Late Bloomer | 460 → 550°F | 60 s | 30 s low plateau, then a steady late ramp |

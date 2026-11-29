@@ -201,6 +201,8 @@ setInterval(poll, 2000);
 
 // ------------------------------------------------------------------ curves
 const PRESETS = {
+  "Low to high 430-600": [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]],
+  "Terp Climb 440-585": [[0, 440], [15, 440], [35, 480], [45, 480], [75, 540], [90, 570], [100, 585]],
   "Low-Temp Terpene Savor": [[0, 420], [30, 455], [60, 490]],
   "Cold Start Accelerator": [[0, 400], [50, 540], [70, 540]],
   "Late Bloomer": [[0, 460], [30, 460], [60, 550]],
@@ -210,21 +212,17 @@ const PRESETS = {
   "Micro-Creep": [[0, 490], [30, 505], [60, 520]],
   "Stair step 450-600": [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]],
 };
-const PRESETS_VERSION = 3;
+const PRESETS_VERSION = 4;
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
 const RETIRED = {
   "Classic Step-Up": [[0, 450], [20, 450], [35, 530], [60, 530]],
   "Three-Tier Staircase": [[0, 440], [20, 440], [30, 500], [50, 500], [60, 560], [90, 560]],
   "Quick Ramp & Long Hold": [[0, 480], [20, 560], [60, 560]],
 };
-const OLD_DEFAULT = JSON.stringify([[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]]);
 function curves() {
   let c = store.get("curves", null);
   if (!c) c = {};
   if (store.get("presetsVersion", 0) < PRESETS_VERSION) {
-    // replace the old default with Full-Spectrum Marathon (only if it was never edited)
-    const old = c["Low to high 430-600"];
-    if (old && JSON.stringify(old.points) === OLD_DEFAULT) delete c["Low to high 430-600"];
     for (const [name, points] of Object.entries(RETIRED))
       if (c[name] && JSON.stringify(c[name].points) === JSON.stringify(points)) delete c[name];
     for (const [name, points] of Object.entries(PRESETS)) if (!c[name]) c[name] = { points, vapor: "keep" };
@@ -683,4 +681,8 @@ renderVapor();
 onCurveChange();
 render();
 importFromHash();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+  let reloaded = false;     // when a new version takes over, reload once so the new files show up
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && !S.running) { reloaded = true; location.reload(); } });
+}
