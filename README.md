@@ -76,3 +76,15 @@ The Puffco only talks to one app at a time.
 `test/run.mjs` runs a full session against the demo Proxy with Node.js: `node test/run.mjs`.
 
 When you change files, bump `VERSION` in `sw.js` so installed copies update.
+
+## Community curves
+
+Users can tap **Submit to community** to send a curve privately to the developers (through the feedback form's Formspree inbox). The email includes a line called `entry_for_community_curves_json`.
+
+To approve a curve, add that line to the `curves` list in [`community/curves.json`](community/curves.json) (separate entries with commas) and commit. You can do this from a phone with GitHub's web editor. It shows up under **Community curves** in the app within a minute or two.
+
+Each entry looks like:
+
+```json
+{ "name": "Sunday Sipper", "author": "TeejTimes", "notes": "Good on Bold", "vapor": "bold", "points": [[0, 450], [30, 500], [60, 540]] }
+```

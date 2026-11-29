@@ -641,7 +641,7 @@ function render() {
   const canBoost = run && S.runner && S.runner.curveStartEl !== null;
   $("btnBoost").disabled = $("barBoost").disabled = !canBoost;
   $("btnStop").disabled = $("barStop").disabled = !run;
-  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "curveSel", "optSlot", "optTail", "optWarn"]) $(id).disabled = run;
+  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn"]) $(id).disabled = run;
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;
   $("connectTip").hidden = con || run || S.demo;
@@ -717,6 +717,96 @@ window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefau
 
 loadTesters();
 
+// ---- Community curves (approved list lives in community/curves.json in the repo) ----
+const VAPOR_NAMES = { keep: "slot default", smooth: "Smooth", bold: "Bold", intense: "Intense", extreme: "Extreme" };
+function curveSummary(pts, vapor) {
+  return `${pts[0][1]}° → ${Math.max(...pts.map((p) => p[1]))}°F · ${pts.at(-1)[0]} s · vapor: ${VAPOR_NAMES[vapor] || "slot default"}`;
+}
+function sparkline(pts) {
+  const fs = pts.map((p) => p[1]), mid = (Math.min(...fs) + Math.max(...fs)) / 2, span = Math.max(80, Math.max(...fs) - Math.min(...fs) + 30);
+  const T = Math.max(30, pts.at(-1)[0]), lo = mid - span / 2, hi = mid + span / 2, W = 300, H = 44;
+  const xy = pts.map(([t, f]) => `${(t / T * (W - 8) + 4).toFixed(1)},${(H - 4 - (Math.min(hi, Math.max(lo, f)) - lo) / (hi - lo) * (H - 8)).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${xy}" fill="none" stroke="var(--curve)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+async function loadCommunity() {
+  const r = await fetch("community/curves.json", { cache: "no-cache" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const d = await r.json(), out = [];
+  for (const c of (d && Array.isArray(d.curves) ? d.curves : [])) {
+    try {
+      if (!c || typeof c.name !== "string" || !c.name.trim()) continue;
+      const vapor = VAPOR_NAMES[c.vapor] ? c.vapor : "keep";
+      const pts = validateCurve({ name: c.name, vapor, points: c.points }).points.map((p) => [Math.round(p[0]), Math.round(p[1])]);
+      out.push({ name: c.name.trim().slice(0, 40), author: typeof c.author === "string" ? c.author.slice(0, 40) : "", notes: typeof c.notes === "string" ? c.notes.slice(0, 300) : "", vapor, points: pts });
+    } catch (e) {}
+  }
+  return out;
+}
+function addCommunityCurve(cc) {
+  const lib = curves(), same = (a) => a && JSON.stringify(a.points) === JSON.stringify(cc.points) && (a.vapor || "keep") === cc.vapor;
+  let name = cc.name;
+  if (lib[name] && !same(lib[name])) { name = `${cc.name} (community)`.slice(0, 48); let i = 2; while (lib[name] && !same(lib[name])) name = `${cc.name} (community ${i++})`.slice(0, 48); }
+  const existed = !!lib[name];
+  lib[name] = { points: cc.points.map((p) => [...p]), vapor: cc.vapor }; saveCurves(lib);
+  refreshCurveSel(name); loadCurve(name);
+  toast(existed ? `“${name}” is already in your library` : `Added “${name}”`);
+}
+async function openCommunity() {
+  const d = $("commDlg"), list = $("commList");
+  list.innerHTML = '<div class="small">Loading…</div>'; d.showModal();
+  let items;
+  try { items = await loadCommunity(); }
+  catch (e) { list.innerHTML = '<div class="small">Couldn\'t load community curves. Check your connection and try again.</div>'; return; }
+  if (!items.length) { list.innerHTML = '<div class="small">No community curves yet. Make one you love and tap “Submit to community” to be the first!</div>'; return; }
+  list.innerHTML = "";
+  for (const cc of items) {
+    const el = document.createElement("div"); el.className = "comm";
+    el.innerHTML = `<b>${escapeHtml(cc.name)}</b><button class="btn blue">Add</button>` +
+      (cc.author ? `<span class="by">by ${escapeHtml(cc.author)}</span>` : "") +
+      `<span class="meta">${escapeHtml(curveSummary(cc.points, cc.vapor))}</span>` +
+      (cc.notes ? `<span class="notes">${escapeHtml(cc.notes)}</span>` : "") + sparkline(cc.points);
+    el.querySelector("button").onclick = () => { addCommunityCurve(cc); d.close(); };
+    list.appendChild(el);
+  }
+}
+function openSubmit() {
+  if (S.running) return;
+  const d = $("subDlg");
+  $("subName").value = S.curveName || ""; $("subStatus").textContent = ""; $("subYes").disabled = false;
+  $("subAuthor").value = store.get("author", "");
+  d.showModal();
+}
+async function sendSubmission() {
+  const st = $("subStatus"), name = $("subName").value.trim().slice(0, 40), author = $("subAuthor").value.trim().slice(0, 40), notes = $("subNotes").value.trim().slice(0, 300);
+  if (!name) { st.textContent = "Give your curve a name first."; return; }
+  if (!FEEDBACK_URL) { st.textContent = "Submissions aren't switched on yet."; return; }
+  let pts;
+  try { pts = validateCurve({ name, vapor: S.vapor, points: S.points }).points.map((p) => [Math.round(p[0]), Math.round(p[1])]); }
+  catch (e) { st.textContent = "This curve can't be sent: " + e.message; return; }
+  store.set("author", author);
+  const entry = { name, author, notes, vapor: S.vapor, points: pts };
+  const link = location.origin + location.pathname + "#c=" + b64url(JSON.stringify({ n: name, v: S.vapor, p: pts }));
+  const data = new FormData();
+  data.append("_subject", `Terp Ladder community curve: ${name}`);
+  data.append("type", "Community curve submission");
+  data.append("curve_name", name); data.append("author", author || "(anonymous)"); data.append("notes", notes || "(none)");
+  data.append("summary", curveSummary(pts, S.vapor));
+  data.append("try_it_link", link);
+  data.append("entry_for_community_curves_json", JSON.stringify(entry));
+  $("subYes").disabled = true; st.textContent = "Sending…";
+  try {
+    const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    $("subDlg").close(); $("subNotes").value = "";
+    toast("Sent! Thanks for sharing your curve.");
+  } catch (e) { st.textContent = "Couldn't send right now. Check your connection and try again."; $("subYes").disabled = false; }
+}
+$("btnCommunity").onclick = openCommunity;
+$("btnSubmit").onclick = openSubmit;
+$("commClose").onclick = () => $("commDlg").close();
+$("subNo").onclick = () => $("subDlg").close();
+$("subYes").onclick = sendSubmission;
+
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----
 const FEEDBACK_URL = "https://formspree.io/f/xwlojwpz";
 $("fbForm").addEventListener("submit", async (ev) => {
@@ -726,6 +816,7 @@ $("fbForm").addEventListener("submit", async (ev) => {
   if (!$("fbMsg").value.trim()) { st.textContent = "Please write a message first."; return; }
   const data = new FormData($("fbForm"));
   data.append("_subject", "Terp Ladder feedback");
+  if ($("fbLog").checked) data.append("troubleshooting_log", $("log").textContent.slice(-6000) || "(empty)");
   data.append("app", "Terp Ladder (" + (navigator.userAgent.match(/Android|iPhone|Windows|Mac|Linux/) || ["unknown"])[0] + ")");
   btn.disabled = true; st.textContent = "Sending…";
   try {

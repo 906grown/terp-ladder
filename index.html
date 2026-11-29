@@ -132,6 +132,11 @@
   .notice.show { display: block; }
   .fbIn { display: block; width: 100%; background: var(--hi); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; margin: 4px 0 12px; box-sizing: border-box; }
   textarea.fbIn { resize: vertical; min-height: 90px; }
+  .fbChk { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; } .fbChk input { margin-top: 2px; flex: none; }
+  .comm { border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+  .comm b { font-size: 15px; } .comm .by, .comm .meta, .comm .notes { color: var(--dim); font-size: 12px; grid-column: 1; }
+  .comm svg { grid-column: 1 / -1; width: 100%; height: 44px; background: var(--plot); border-radius: 8px; }
+  .comm button { grid-column: 2; grid-row: 1 / span 2; padding: 8px 14px; }
 </style>
 </head>
 <body>
@@ -161,10 +166,6 @@
       <div class="small" style="margin-top:6px">Drag points to edit · double-tap empty space to add · long-press a point to delete</div>
     </section>
 
-    <details class="act" id="act">
-      <summary><b>Activity</b><span id="last">Ready.</span><button class="btn ghost" id="btnCsv" style="padding:5px 10px;font-size:12px" hidden>Session CSV</button></summary>
-      <div id="log"></div>
-    </details>
     </div>
 
     <!-- sidebar -->
@@ -198,6 +199,9 @@
         <div class="row" style="margin-top:8px">
           <button class="btn ghost" id="btnExport">Export all</button><button class="btn ghost" id="btnImport">Import</button>
           <button class="btn ghost" id="btnDelete" style="color:#f3a3a3">Delete</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" id="btnCommunity">Community curves</button><button class="btn ghost" id="btnSubmit">Submit to community</button>
         </div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
         <h2 style="margin-top:16px">Vapor mode <span style="text-transform:none;letter-spacing:0">(saved with the curve)</span></h2>
@@ -240,6 +244,11 @@
 
   </div>
 
+  <details class="act" id="act" style="margin-top:14px">
+    <summary><b>Troubleshooting log</b><span id="last">Ready.</span><button class="btn ghost" id="btnCsv" style="padding:5px 10px;font-size:12px" hidden>Session CSV</button></summary>
+    <div id="log"></div>
+  </details>
+
   <details class="act" id="feedback" style="margin-top:14px">
     <summary><b>Send feedback</b></summary>
     <form id="fbForm" style="padding:0 14px 14px">
@@ -252,6 +261,7 @@
       <input id="fbEmail" name="email" type="email" maxlength="120" class="fbIn" autocomplete="email">
       <label class="small" for="fbDevice">Device (optional)</label>
       <select id="fbDevice" name="device" class="fbIn"><option value="">Choose…</option><option>Proxy</option><option>Peak Pro</option><option>Other</option></select>
+      <label class="small fbChk"><input type="checkbox" id="fbLog" checked> Include the troubleshooting log (helps us fix bugs; it holds your device's name and what the app did, nothing else)</label>
       <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" style="display:none">
       <button class="btn" id="fbSend" type="submit">Send</button>
       <div class="small" id="fbStatus" style="margin-top:8px" aria-live="polite"></div>
@@ -267,6 +277,17 @@
   <button class="btn red" id="barStop">STOP</button>
 </div>
 <div id="toast"></div>
+<dialog id="commDlg"><h3>Community curves</h3>
+  <p style="margin-bottom:10px">Curves shared by other Terp Ladder users and approved by the developers. Tap Add to put one in your library.</p>
+  <div id="commList"></div>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="commClose">Close</button></div></dialog>
+<dialog id="subDlg"><h3>Submit to community</h3>
+  <p style="margin-bottom:10px">Sends your current curve privately to the developers. If it's approved, it shows up under Community curves for everyone.</p>
+  <label class="small" for="subName">Curve name</label><input id="subName" type="text" maxlength="40" class="fbIn">
+  <label class="small" for="subAuthor">Your name or nickname (shown with the curve, optional)</label><input id="subAuthor" type="text" maxlength="40" class="fbIn" autocomplete="nickname">
+  <label class="small" for="subNotes">Notes (what it's good for, vapor mode, chamber, optional)</label><textarea id="subNotes" maxlength="300" rows="3" class="fbIn"></textarea>
+  <div class="small" id="subStatus" aria-live="polite" style="margin-bottom:10px"></div>
+  <div class="row"><button class="btn ghost" id="subNo">Cancel</button><button class="btn blue" id="subYes">Send</button></div></dialog>
 
 <dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgP"></p><input type="text" id="dlgIn" hidden>
   <div class="row"><button class="btn ghost" id="dlgNo">Cancel</button><button class="btn blue" id="dlgYes">OK</button></div></dialog>
