@@ -58,6 +58,7 @@
   .btn.blue { background: var(--blue); } .btn.green { background: var(--green); } .btn.amber { background: var(--amber); }
   .btn.red { background: var(--red); } .btn.ghost { background: transparent; border: 1px solid var(--border); }
   .btn.big { padding: 15px; font-size: 18px; width: 100%; letter-spacing: .5px; }
+  [hidden] { display: none !important; }
   .row { display: flex; gap: 8px; } .row > * { flex: 1; }
   .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg .btn { flex: 1; padding: 8px 6px; font-size: 13px; }
   .seg .btn.on { background: var(--blue); }
@@ -116,6 +117,8 @@
     background: rgba(14,16,20,.94); backdrop-filter: blur(8px); border-top: 1px solid var(--border);
     display: none; gap: 8px; align-items: center; z-index: 10; }
   #bar.show { display: flex; }
+  body:has(#bar.show) .wrap { padding-bottom: 96px; }   /* keep the page clear of the bar */
+  #bar .btn { max-width: 260px; }
   #bar .t { flex: 1.2; font-weight: 800; font-size: 17px; } #bar .t small { display: block; font-weight: 500; color: var(--dim); font-size: 12px; }
   #bar .btn { flex: 1; padding: 13px 8px; }
 
@@ -178,7 +181,7 @@
         </div>
         <div class="hint" id="connectTip" style="margin:-2px 0 10px">Use Chrome, and fully close the Puffco app first: swipe it away from recent apps, don't just minimize it.</div>
         <button class="btn big green" id="btnStart" disabled>START</button>
-        <div class="row" style="margin-top:8px">
+        <div class="row" style="margin-top:8px" hidden><!-- session controls live in the bottom bar now -->
           <button class="btn amber" id="btnBoost" disabled>BOOST</button>
           <button class="btn ghost" id="btnUnboost" disabled>UNDO BOOST</button>
           <button class="btn red" id="btnStop" disabled>STOP</button>
@@ -277,7 +280,7 @@
 <div id="bar">
   <div class="t" id="barT">–<small id="barS"></small></div>
   <button class="btn amber" id="barBoost">BOOST</button>
-  <button class="btn ghost" id="barUnboost">UNDO</button>
+  <button class="btn ghost" id="barUnboost">UNDO BOOST</button>
   <button class="btn red" id="barStop">STOP</button>
 </div>
 <div id="toast"></div>
