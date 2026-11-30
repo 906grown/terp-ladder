@@ -1,6 +1,7 @@
 // Terp Ladder web app - UI. Created by TeejTimes and 906grown.
 import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
-  LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, STATE_NAMES, cToF } from "./puffco.js";
+  LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF } from "./puffco.js";
+const PLOT_MAX_F = BOOST_MAX_F;   // graph shows up to 640°F so boosted heat stays visible
 import { SimProxy } from "./sim.js";
 
 const $ = (id) => document.getElementById(id);
@@ -370,9 +371,9 @@ function gsize() {
   return [r.width, r.height];
 }
 const tx = (t) => M.l + t / S.view * (G.clientWidth - M.l - M.r);
-const fy = (f) => M.t + (ABS_MAX_F - f) / (ABS_MAX_F - ABS_MIN_F) * (G.clientHeight - M.t - M.b);
+const fy = (f) => M.t + (PLOT_MAX_F - f) / (PLOT_MAX_F - ABS_MIN_F) * (G.clientHeight - M.t - M.b);
 const xt = (x) => (x - M.l) / (G.clientWidth - M.l - M.r) * S.view;
-const yf = (y) => ABS_MAX_F - (y - M.t) / (G.clientHeight - M.t - M.b) * (ABS_MAX_F - ABS_MIN_F);
+const yf = (y) => PLOT_MAX_F - (y - M.t) / (G.clientHeight - M.t - M.b) * (PLOT_MAX_F - ABS_MIN_F);
 
 function rrect(x, y, w, h, r) { gx.beginPath(); gx.roundRect ? gx.roundRect(x, y, w, h, r) : gx.rect(x, y, w, h); }
 function drawGraph() {
@@ -391,7 +392,7 @@ function drawGraph() {
   gx.lineTo(tx(pts.at(-1)[0]), y1); gx.closePath(); gx.fillStyle = C.fill; gx.fill();
   // grid
   gx.font = "11px system-ui, sans-serif"; gx.lineWidth = 1;
-  for (let f = ABS_MIN_F; f <= ABS_MAX_F; f += 20) {
+  for (let f = ABS_MIN_F; f <= PLOT_MAX_F; f += 20) {
     const y = fy(f); gx.strokeStyle = C.grid; gx.beginPath(); gx.moveTo(x0, y); gx.lineTo(x1, y); gx.stroke();
     gx.fillStyle = C.muted; gx.textAlign = "right"; gx.textBaseline = "middle"; gx.fillText(`${f}°`, x0 - 6, y);
   }
@@ -558,7 +559,7 @@ function drawGauge(temp, target, l1, l2) {
   const dpr = window.devicePixelRatio || 1, w = 210, h = 182;
   GA.width = w * dpr; GA.height = h * dpr; ga.setTransform(dpr, 0, 0, dpr, 0, 0); ga.clearRect(0, 0, w, h);
   const cx = w / 2, cy = 100, r = 82, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
-  const frac = (f) => Math.max(0, Math.min(1, (f - 70) / (620 - 70)));
+  const frac = (f) => Math.max(0, Math.min(1, (f - 70) / (BOOST_MAX_F - 70)));
   ga.lineCap = "round"; ga.lineWidth = 13;
   ga.strokeStyle = C.hi; ga.beginPath(); ga.arc(cx, cy, r, a0, a0 + span); ga.stroke();
   if (temp !== null && temp !== undefined) {
@@ -593,8 +594,8 @@ async function start() {
     (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
-  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null) }, log);
-  S.runner.onBoost = () => toast("Boost added - the curve continues hotter");
+  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value }, log);
+  S.runner.onBoost = () => { toast("Boost added - the curve continues hotter"); render(); };
   S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
   $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
   wake(true); render();
@@ -617,7 +618,13 @@ async function start() {
 function boost() {
   const r = S.runner;
   if (!S.running || !r || r.curveStartEl === null) return;
-  r.boostDevice(); toast("Boost sent", "warn");
+  r.boostDevice(); toast(`Boost sent (+${$("optBoost").value}°F)`, "warn"); render();
+}
+function unboost() {
+  const r = S.runner;
+  if (!S.running || !r) return;
+  const b = r.undoBoost();
+  toast(b ? `Boost undone (-${Math.round(b.temp)}°F)` : "No boost to undo", b ? "ok" : "warn"); render();
 }
 function stop() { if (S.running && S.runner) { $("phase").textContent = "Stopping…"; S.runner.stop(); } }
 function countSession() {
@@ -650,8 +657,9 @@ function render() {
   $("btnStart").disabled = !con || run;
   const canBoost = run && S.runner && S.runner.curveStartEl !== null;
   $("btnBoost").disabled = $("barBoost").disabled = !canBoost;
+  $("btnUnboost").disabled = $("barUnboost").disabled = !(canBoost && S.runner.boosts.length);
   $("btnStop").disabled = $("barStop").disabled = !run;
-  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn"]) $(id).disabled = run;
+  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost"]) $(id).disabled = run;
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;
   $("connectTip").hidden = con || run || S.demo;
@@ -695,6 +703,8 @@ $("btnConnect").onclick = () => connect({ chooser: false });
 $("btnDisconnect").onclick = () => { S.releasedForSwitch = false; disconnect("Disconnected."); S.demo = false; };
 $("btnStart").onclick = start;
 $("btnBoost").onclick = $("barBoost").onclick = boost;
+$("btnUnboost").onclick = $("barUnboost").onclick = unboost;
+$("optBoost").addEventListener("input", () => { $("optBoostV").textContent = `+${$("optBoost").value}°F`; });
 $("btnStop").onclick = $("barStop").onclick = stop;
 $("scanAll").onclick = (e) => { e.preventDefault(); S.demo = false; S.device = null; connect({ chooser: true, all: true }); };
 $("demoLink").onclick = (e) => { e.preventDefault(); S.demo = true; connectDemo(); };
@@ -717,11 +727,12 @@ $("btnAddPt").onclick = () => {
 };
 $("btnDelPt").onclick = () => { if (!deletePoint(S.sel)) toast("Pick a point (not the first one) to remove", "warn"); };
 $("btnCsv").onclick = (e) => { e.preventDefault(); downloadCsv(); };
-for (const id of ["optSlot", "optTail", "optWarn", "optAlerts", "optWake", "optRelease"]) {
+for (const id of ["optSlot", "optTail", "optWarn", "optBoost", "optAlerts", "optWake", "optRelease"]) {
   const el = $(id), key = "opt." + id, saved = store.get(key, null);
   if (saved !== null) { if (el.type === "checkbox") el.checked = saved; else el.value = saved; }
   el.addEventListener("change", () => store.set(key, el.type === "checkbox" ? el.checked : el.value));
 }
+$("optBoostV").textContent = `+${$("optBoost").value}°F`;
 window.addEventListener("resize", () => drawGraph());
 window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefault(); e.returnValue = ""; } });
 

@@ -25,7 +25,9 @@ export const MODE_START = 7, MODE_ABORT = 8, MODE_BOOST = 9;
 export const STATE_NAMES = { 3: "off", 4: "sleep", 5: "idle", 6: "temp select", 7: "preheat", 8: "heating", 9: "fade", 13: "bonding" };
 const STATE_ACTIVE = 8;
 
-export const ABS_MIN_F = 400, ABS_MAX_F = 620;
+export const ABS_MIN_F = 400, ABS_MAX_F = 620;   // range for curve points (same as the Puffco app)
+export const BOOST_MAX_F = 640;                   // hard cap with boosts added, like the Puffco
+export const BOOST_AMOUNT_MAX_F = 36;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
@@ -286,6 +288,8 @@ export class Runner {
     this.startWindow = opts.startWindow ?? 10;
     this.interval = opts.interval ?? 1.0;
     this.preferMethod = opts.preferMethod || null;
+    this.boostF = Number.isFinite(opts.boostF) ? Math.max(0, Math.min(BOOST_AMOUNT_MAX_F, opts.boostF)) : null;
+    this.boosts = [];   // each boost: { temp, time } so the last one can be undone
     this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
@@ -347,6 +351,28 @@ export class Runner {
     this.log(`Vapor mode ${want[0].toUpperCase() + want.slice(1)}: ${ok ? "set" : "REFUSED"} (was ${vaporName(raw, enc)}, reads back ${vaporName(back, enc)}) [${enc}]`);
   }
 
+  /** Set the Puffco's own boost step to the amount picked in the app, so a double-click on the
+   *  Puffco and the app's BOOST button do the same thing. Restored afterwards with the slot. */
+  async applyBoostAmount() {
+    if (this.boostF === null) return;
+    const raw = await this.p.read(P.BOOST_TEMP, 8);
+    const enc = decodeDeltaEnc(raw) || this.p.defaultEnc();
+    if (!raw || raw.length < 4) { this.log("Boost amount: not readable on this firmware; using the Puffco's own."); return; }
+    this.backup.set("bst_temp", [P.BOOST_TEMP, raw.slice(0, 4)]);
+    this.enc.bst = enc;
+    const ok = await this.p.write(P.BOOST_TEMP, encodeTemp(this.boostF * 5 / 9, enc));
+    if (ok) this._boostDeltaF = this.boostF;
+    this.log(`Boost amount +${this.boostF}°F: ${ok ? "set" : "REFUSED"}`);
+  }
+  undoBoost() {
+    const b = this.boosts.pop();
+    if (!b) return null;
+    this.extraTemp = Math.max(0, this.extraTemp - b.temp);
+    this.extraTime = Math.max(0, this.extraTime - b.time);
+    this.log(`Boost undone: -${Math.round(b.temp)}°F, -${Math.round(b.time)}s`);
+    return b;
+  }
+
   async restoreSlot() {
     if (!this.backup.size || !this.p.connected) return;
     let ok = true;
@@ -370,10 +396,10 @@ export class Runner {
     if (this.boostReady) return true;
     const rawT = await this.p.read(P.BOOST_TEMP, 8), rawS = await this.p.read(P.BOOST_TIME, 8);
     if (!rawT || !rawS) { this.log("  boost settings not readable"); return false; }
-    const encT = decodeDeltaEnc(rawT), encS = this.enc.time || fittingTimeEncodings([rawS])[0];
+    const encT = this.enc.bst || decodeDeltaEnc(rawT), encS = this.enc.time || fittingTimeEncodings([rawS])[0];
     if (!encT || !encS) { this.log(`  boost settings in an unknown format (${hex(rawT)} / ${hex(rawS)})`); return false; }
-    this.backup.set("bst_temp", [P.BOOST_TEMP, rawT.slice(0, 4)]);
-    this.backup.set("bst_time", [P.BOOST_TIME, rawS.slice(0, 4)]);
+    if (!this.backup.has("bst_temp")) this.backup.set("bst_temp", [P.BOOST_TEMP, rawT.slice(0, 4)]);
+    if (!this.backup.has("bst_time")) this.backup.set("bst_time", [P.BOOST_TIME, rawS.slice(0, 4)]);
     let ok = await this.p.write(P.BOOST_TEMP, encodeTemp(BOOST_STEP_F * 5 / 9, encT));
     ok = (await this.p.write(P.BOOST_TIME, encodeSeconds(5, encS))) && ok;
     this.boostReady = ok;
@@ -461,7 +487,7 @@ export class Runner {
   }
   /** The user's boost temperature step in °F (from the saved value if we changed it for boost steps). */
   async boostDeltaF() {
-    if (this._boostDeltaF) return this._boostDeltaF;
+    if (this._boostDeltaF !== null) return this._boostDeltaF;
     const saved = this.backup.get("bst_temp");
     const raw = saved ? saved[1] : await this.p.read(P.BOOST_TEMP, 8);
     const enc = decodeDeltaEnc(raw);
@@ -472,9 +498,12 @@ export class Runner {
   async boostDevice() {
     const ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
     const secs = await this.boostSecs();
-    this.extraTime += secs;
-    this.appBoostAt = now();   // the temperature jump that follows is picked up in run()
-    this.log(`Boost ${ok ? "sent" : "REFUSED"}: +${Math.round(secs)}s`);
+    const bd = await this.boostDeltaF();
+    const add = Math.max(0, Math.min(bd, BOOST_MAX_F - (this.lastSp ?? 0)));
+    this.extraTime += secs; this.extraTemp += add;
+    this.boosts.push({ temp: add, time: secs });
+    this.appBoostAt = now();   // so run() doesn't count the Puffco's matching jump a second time
+    this.log(`Boost ${ok ? "sent" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);
   }
 
   /** Runs the whole session. Resolves with an outcome string. Always call cleanup() afterwards. */
@@ -497,6 +526,7 @@ export class Runner {
     this.log(`Session timer set to ${sessionS}s (device reads back ${check ? decodeSeconds(check, this.enc.time) : "?"}s)`);
     await p.write(P.ACTIVE_SLOT, new Uint8Array([this.slot]));
     await this.applyVapor();
+    await this.applyBoostAmount();
     if (this.stopReq) return (this.outcome = "stopped");
 
     const baseline = await p.state();
@@ -553,7 +583,7 @@ export class Runner {
       let sp = firstF;
       if (tCurve0 !== null) {
         const tc = t - tCurve0;
-        sp = Math.min(ABS_MAX_F, setpointAt(this.curve, tc) + this.extraTemp);
+        sp = Math.min(BOOST_MAX_F, setpointAt(this.curve, tc) + this.extraTemp);
         if (tc > length) {
           phase = "hold";
           if (tc > this.endAt + this.extraTime) {
@@ -573,14 +603,13 @@ export class Runner {
           // dev0 is read before this tick's write, prevDev right after the last one, so any rise
           // between them came from the Puffco itself (a boost), not from our curve.
           const step = dev0 === null ? 0 : dev0 - this.prevDev;
-          if (step >= Math.max(BOOST_DETECT_F, bd * 0.6) && t - this.lastDetect > 3) {
-            const appPressed = now() - this.appBoostAt < 4;
+          const appPressed = now() - this.appBoostAt < 4;   // the app's BOOST already added its heat
+          if (!appPressed && step >= Math.max(BOOST_DETECT_F, bd * 0.6) && t - this.lastDetect > 1) {
             this.lastDetect = t;
-            const add = Math.max(0, Math.min(bd, ABS_MAX_F - sp));
+            const add = Math.max(0, Math.min(bd, BOOST_MAX_F - sp));
             this.extraTemp += add;
-            sp = Math.min(ABS_MAX_F, sp + add);
-            if (appPressed) this.log(`  boost: +${Math.round(add)}°F kept for the rest of the curve`);
-            else { const secs = await this.boostSecs(); this.extraTime += secs; this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
+            sp = Math.min(BOOST_MAX_F, sp + add);
+            { const secs = await this.boostSecs(); this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
             this.onBoost && this.onBoost();
           }
         }
@@ -588,6 +617,7 @@ export class Runner {
           if (await this.setTarget(Math.round(sp))) lastSent = sp;
         }
       }
+      this.lastSp = sp;
       const devT = await this.deviceTargetF();
       // how far the device target normally sits from what we send (so only real jumps count as boosts)
       if (tCurve0 !== null && devT !== null && lastSent !== null) this.devBias = this.devBias === null ? devT - lastSent : this.devBias * 0.7 + (devT - lastSent) * 0.3;

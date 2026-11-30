@@ -183,6 +183,7 @@
         <button class="btn big green" id="btnStart" disabled>START</button>
         <div class="row" style="margin-top:8px">
           <button class="btn amber" id="btnBoost" disabled>BOOST</button>
+          <button class="btn ghost" id="btnUnboost" disabled>UNDO BOOST</button>
           <button class="btn red" id="btnStop" disabled>STOP</button>
         </div>
         <div class="hint" id="scanHint"><a href="#" id="scanAll" style="color:var(--dim)">Can't find your Puffco? Scan all devices</a></div>
@@ -225,10 +226,12 @@
         <h2>Settings</h2>
         <label class="set">Profile slot to borrow <select id="optSlot"><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
         <label class="set">Hold at end (s) <input type="number" id="optTail" value="10" min="0" max="60" step="5"></label>
+        <label class="set">Boost amount <span><input type="range" id="optBoost" min="0" max="36" step="1" value="15" style="vertical-align:middle;width:120px"> <b id="optBoostV">+15°F</b></span></label>
         <label class="set">Warn before end (s) <input type="number" id="optWarn" value="12" min="5" max="30"></label>
         <label class="toggle">Vibrate + beep alerts <input type="checkbox" id="optAlerts" checked></label>
         <label class="toggle">Keep screen on during sessions <input type="checkbox" id="optWake" checked></label>
         <label class="toggle">Let go of the Puffco when I switch apps <input type="checkbox" id="optRelease" checked></label>
+        <div class="small">Boost amount is used by the BOOST button and by double-clicking the Puffco during a session (+0 to +36°F, like the Puffco app). Boosts never go above 640°F. UNDO BOOST takes back the last boost.</div>
         <div class="small">Alerts: 2 = ready · 2 = ending soon · 3 = done. Curve + hold must fit in 120 s. The borrowed slot is restored afterwards. Letting go frees the Puffco for the official app; Terp Ladder reconnects when you come back.</div>
       </section>
 
@@ -274,6 +277,7 @@
 <div id="bar">
   <div class="t" id="barT">–<small id="barS"></small></div>
   <button class="btn amber" id="barBoost">BOOST</button>
+  <button class="btn ghost" id="barUnboost">UNDO</button>
   <button class="btn red" id="barStop">STOP</button>
 </div>
 <div id="toast"></div>
