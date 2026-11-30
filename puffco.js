@@ -29,7 +29,8 @@ export const ABS_MIN_F = 400, ABS_MAX_F = 620;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
-const BOOST_DETECT_F = 6;   // device target this far above what we sent = a boost happened
+const BOOST_DETECT_F = 6;
+const BOOST_SETTLE_S = 10;  // no boost detection this long after the curve starts   // device target this far above what we sent = a boost happened
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
 export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
   points: [[0, 430], [45, 515], [90, 600]] };
@@ -285,7 +286,7 @@ export class Runner {
     this.startWindow = opts.startWindow ?? 10;
     this.interval = opts.interval ?? 1.0;
     this.preferMethod = opts.preferMethod || null;
-    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null;
+    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
     this.rows = []; this.curveStartEl = null;
@@ -458,6 +459,16 @@ export class Runner {
     const s = raw && this.enc.time ? decodeSeconds(raw, this.enc.time) : null;
     return s && s > 0 && s < 120 ? s : 15;
   }
+  /** The user's boost temperature step in °F (from the saved value if we changed it for boost steps). */
+  async boostDeltaF() {
+    if (this._boostDeltaF) return this._boostDeltaF;
+    const saved = this.backup.get("bst_temp");
+    const raw = saved ? saved[1] : await this.p.read(P.BOOST_TEMP, 8);
+    const enc = decodeDeltaEnc(raw);
+    const c = enc === ENC_F32 ? f32(raw) : enc === ENC_I32_10 ? i32(raw) / 10 : null;
+    this._boostDeltaF = c ? Math.max(5, Math.min(60, c * 9 / 5)) : 15;
+    return this._boostDeltaF;
+  }
   async boostDevice() {
     const ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
     const secs = await this.boostSecs();
@@ -553,14 +564,22 @@ export class Runner {
         }
         // A boost (double-click on the Puffco, or the app's BOOST) raises the device target above
         // what we last sent. Keep that extra heat for the rest of the curve instead of overwriting it.
-        if (this.method && this.method !== "boost" && !this.boostReady && lastSent !== null) {
+        // Safety: ignore the first seconds of the curve (the Proxy overshoots its target as heating
+        // starts), only react to a sudden step since the last reading, and add at most one boost step.
+        const settled = t - tCurve0 > BOOST_SETTLE_S;
+        if (settled && this.method && this.method !== "boost" && !this.boostReady && lastSent !== null && this.prevDev !== null) {
           const dev0 = await this.deviceTargetF();
-          const jump = dev0 === null || this.devBias === null ? 0 : dev0 - lastSent - this.devBias;
-          if (jump >= BOOST_DETECT_F) {
-            const add = Math.max(0, Math.min(jump, ABS_MAX_F - sp));
+          const bd = await this.boostDeltaF();
+          // dev0 is read before this tick's write, prevDev right after the last one, so any rise
+          // between them came from the Puffco itself (a boost), not from our curve.
+          const step = dev0 === null ? 0 : dev0 - this.prevDev;
+          if (step >= Math.max(BOOST_DETECT_F, bd * 0.6) && t - this.lastDetect > 3) {
+            const appPressed = now() - this.appBoostAt < 4;
+            this.lastDetect = t;
+            const add = Math.max(0, Math.min(bd, ABS_MAX_F - sp));
             this.extraTemp += add;
             sp = Math.min(ABS_MAX_F, sp + add);
-            if (now() - this.appBoostAt < 4) this.log(`  boost: +${Math.round(add)}°F kept for the rest of the curve`);
+            if (appPressed) this.log(`  boost: +${Math.round(add)}°F kept for the rest of the curve`);
             else { const secs = await this.boostSecs(); this.extraTime += secs; this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
             this.onBoost && this.onBoost();
           }
@@ -572,6 +591,7 @@ export class Runner {
       const devT = await this.deviceTargetF();
       // how far the device target normally sits from what we send (so only real jumps count as boosts)
       if (tCurve0 !== null && devT !== null && lastSent !== null) this.devBias = this.devBias === null ? devT - lastSent : this.devBias * 0.7 + (devT - lastSent) * 0.3;
+      if (tCurve0 !== null) this.prevDev = devT;
       const el = t - tStart;
       this.rows.push({ el: Math.round(el * 10) / 10, phase, sp: Math.round(sp), dev: devT === null ? null : Math.round(devT),
         bowl: liveF === null ? null : Math.round(liveF), st });

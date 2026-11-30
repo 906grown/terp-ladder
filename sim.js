@@ -7,7 +7,8 @@ const u32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint
 const rdI = (b) => new DataView(b.buffer, b.byteOffset, 4).getInt32(0, true);
 
 export class SimProxy {
-  constructor({ followCycle = true, ticksPerSec = 200, speed = 1 } = {}) {
+  constructor({ followCycle = true, ticksPerSec = 200, speed = 1, overshootF = 0, overshootDelayS = 0 } = {}) {
+    this.overshootF = overshootF; this.overshootDelayS = overshootDelayS;   // like the real Proxy: target reads high right as heating starts, then settles
     this.followCycle = followCycle; this.tps = ticksPerSec; this.speed = speed;
     this.t0 = performance.now(); this.connected = true; this.cb = null;
     this.v = new Map();
@@ -34,6 +35,11 @@ export class SimProxy {
     if (this.baseC === null) return null;
     return this.baseC + this.boosts * rdI(this.v.get(P.BOOST_TEMP)) / 10;
   }
+  overshootC() {
+    if (!this.overshootF || this.readyAt === undefined) return 0;
+    const dt = this.secs() - this.readyAt - this.overshootDelayS;
+    return dt < 0 ? 0 : this.overshootF * 5 / 9 * Math.exp(-dt / 6);
+  }
   step() {
     const nowMs = performance.now(), dt = (nowMs - this.lastStep) / 1000 * this.speed; this.lastStep = nowMs;
     const tgt = this.targetC();
@@ -59,7 +65,7 @@ export class SimProxy {
       const path = new TextDecoder().decode(body.slice(4));
       if (path === P.CLOCK) data = u32(Math.floor(this.secs() * this.tps));
       else if (path === P.LIVE_TEMP) data = i32(this.bowlC * 10);
-      else if (path === P.TCMD || path === P.TARGET) { const t = this.targetC(); if (t === null) status = 1; else data = i32(t * 10); }
+      else if (path === P.TCMD || path === P.TARGET) { const t = this.targetC(); if (t === null) status = 1; else data = i32((t + this.overshootC()) * 10); }
       else if (this.v.has(path)) data = this.v.get(path);
       else status = 1;
     } else if (op === 0x11) {
