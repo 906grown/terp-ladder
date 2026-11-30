@@ -172,9 +172,6 @@
     <div class="side">
       <section class="card" id="sessionCard">
         <h2>Session</h2>
-        <div class="gauge-wrap"><canvas id="gauge"></canvas></div>
-        <div id="phase">Connect to your Puffco to begin.</div>
-        <div id="count"></div>
         <div class="row" style="margin-bottom:8px">
           <button class="btn blue" id="btnConnect">Connect</button>
           <button class="btn ghost" id="btnDisconnect" disabled>Disconnect</button>
@@ -188,6 +185,9 @@
         </div>
         <div class="hint" id="scanHint"><a href="#" id="scanAll" style="color:var(--dim)">Can't find your Puffco? Scan all devices</a></div>
         <div class="hint" id="demoHint"><a href="#" id="demoLink" style="color:var(--dim)">No Puffco handy? Try the demo</a></div>
+        <div class="gauge-wrap" style="margin-top:10px"><canvas id="gauge"></canvas></div>
+        <div id="phase">Connect to your Puffco to begin.</div>
+        <div id="count"></div>
       </section>
 
       <section class="card">
