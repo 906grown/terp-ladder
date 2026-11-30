@@ -257,9 +257,29 @@ const RETIRED = {
   "Three-Tier Staircase": [[0, 440], [20, 440], [30, 500], [50, 500], [60, 560], [90, 560]],
   "Quick Ramp & Long Hold": [[0, 480], [20, 560], [60, 560]],
 };
+// Built-in curves can't be deleted or overwritten. If an older version let someone save over
+// one, their version is kept as "<name> (my edit)" and the original comes back.
+const isBuiltIn = (name) => !!name && Object.prototype.hasOwnProperty.call(PRESETS, name);
+const sameCurve = (a, b) => !!a && !!b && JSON.stringify(a.points) === JSON.stringify(b.points) && (a.vapor || "keep") === (b.vapor || "keep");
+function freeName(c, base, curve) {
+  let name = base.slice(0, 48), i = 2;
+  while ((c[name] && !(curve && sameCurve(c[name], curve))) || isBuiltIn(name)) name = `${base.replace(/\)$/, "")} ${i++})`.slice(0, 48);
+  return name;
+}
+let builtInsChecked = false;
 function curves() {
   let c = store.get("curves", null);
   if (!c) c = {};
+  if (!builtInsChecked) {
+    builtInsChecked = true;
+    let changed = false;
+    for (const [name, points] of Object.entries(PRESETS)) {
+      const orig = { points, vapor: "keep" };
+      if (c[name] && !sameCurve(c[name], orig)) { c[freeName(c, `${name} (my edit)`, c[name])] = c[name]; changed = true; }
+      if (!c[name] || !sameCurve(c[name], orig)) { c[name] = orig; changed = true; }
+    }
+    if (changed && store.get("presetsVersion", 0) >= PRESETS_VERSION) store.set("curves", c);
+  }
   if (store.get("presetsVersion", 0) < PRESETS_VERSION) {
     for (const [from, to] of Object.entries(RENAMED)) if (c[from] && !c[to]) { c[to] = c[from]; delete c[from]; }
     for (const [name, points] of Object.entries(RETIRED))
@@ -272,7 +292,11 @@ function curves() {
 function saveCurves(c) { store.set("curves", c); }
 function refreshCurveSel(select) {
   const sel = $("curveSel"), c = curves();
-  sel.innerHTML = '<option value="">(unsaved curve)</option>' + Object.keys(c).sort().map((n) => `<option>${escapeHtml(n)}</option>`).join("");
+  const opt = (n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`;
+  const mine = Object.keys(c).filter((n) => !isBuiltIn(n)).sort(), built = Object.keys(c).filter(isBuiltIn).sort();
+  sel.innerHTML = '<option value="">(unsaved curve)</option>' +
+    (mine.length ? `<optgroup label="My curves">${mine.map(opt).join("")}</optgroup>` : "") +
+    `<optgroup label="Built-in curves">${built.map(opt).join("")}</optgroup>`;
   sel.value = select ?? S.curveName ?? "";
 }
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
@@ -285,11 +309,14 @@ function loadCurve(name) {
 async function saveCurve(ask = false) {
   if (S.running) return;
   let name = S.curveName;
-  if (ask || !name) {
-    name = await dialog("Save curve", "Name for this curve:", { input: name || "", ok: "Save" });
+  const builtIn = isBuiltIn(name);
+  if (ask || !name || builtIn) {
+    const msg = builtIn && !ask ? `“${name}” is a built-in curve and can't be changed. Save your version under a new name:` : "Name for this curve:";
+    name = await dialog("Save curve", msg, { input: builtIn ? `${name} (my edit)` : name || "", ok: "Save" });
     if (!name) return;
     name = name.trim().slice(0, 40);
     if (!name) return;
+    if (isBuiltIn(name)) { await dialog("Name taken", `“${name}” is a built-in curve. Please pick a different name.`, { cancel: null }); return; }
     if (curves()[name] && name !== S.curveName && !(await dialog("Replace?", `“${name}” already exists. Replace it?`, { ok: "Replace" }))) return;
   }
   const c = curves(); c[name] = { points: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]), vapor: S.vapor };
@@ -297,6 +324,7 @@ async function saveCurve(ask = false) {
 }
 async function deleteCurve() {
   const name = S.curveName; if (!name) return;
+  if (isBuiltIn(name)) { toast("Built-in curves can't be deleted", "warn"); return; }
   if (!(await dialog("Delete curve", `Delete “${name}”?`, { ok: "Delete" }))) return;
   const c = curves(); delete c[name]; saveCurves(c); S.curveName = null; refreshCurveSel(""); onCurveChange(); toast(`Deleted “${name}”`, "warn");
 }
@@ -319,9 +347,11 @@ async function importFromHash() {
   try {
     const d = JSON.parse(unb64url(m[1]));
     const curve = validateCurve({ points: d.p, vapor: d.v });
-    const name = (d.n || "Shared curve").slice(0, 40);
+    let name = (d.n || "Shared curve").slice(0, 40);
     if (await dialog("Import curve?", `Add “${name}” (${curve.points.at(-1)[0]} s, ${curve.points[0][1]}→${Math.max(...curve.points.map((p) => p[1]))}°F) to your library?`, { ok: "Import" })) {
-      const c = curves(); c[name] = { points: d.p, vapor: d.v || "keep" }; saveCurves(c);
+      const c = curves(), cv = { points: d.p, vapor: d.v || "keep" };
+      if (c[name] && !sameCurve(c[name], cv) || isBuiltIn(name) && !sameCurve(c[name], cv)) name = freeName(c, `${name} (shared)`, cv);
+      c[name] = cv; saveCurves(c);
       refreshCurveSel(name); loadCurve(name); toast(`Imported “${name}”`);
     }
   } catch (e) { toast("That curve link is broken", "err"); }
@@ -337,7 +367,15 @@ async function importFile(file) {
     let incoming = data.curves || {};
     if (data.points) incoming = { [data.name || file.name.replace(/\.json$/i, "")]: { points: data.points, vapor: data.vapor || "keep" } };
     const c = curves(); let n = 0;
-    for (const [name, cv] of Object.entries(incoming)) { try { validateCurve(cv); c[name] = { points: cv.points, vapor: cv.vapor || "keep" }; n++; } catch (e) {} }
+    for (const [name0, cv0] of Object.entries(incoming)) {
+      try {
+        validateCurve(cv0);
+        const cv = { points: cv0.points, vapor: cv0.vapor || "keep" };
+        const name = isBuiltIn(name0) && !sameCurve(c[name0], cv) ? freeName(c, `${name0} (imported)`, cv) : name0;
+        if (isBuiltIn(name)) continue;   // identical to the built-in already
+        c[name] = cv; n++;
+      } catch (e) {}
+    }
     saveCurves(c); refreshCurveSel(); toast(`Imported ${n} curve${n === 1 ? "" : "s"}`);
   } catch (e) { toast("Couldn't read that file", "err"); }
 }
@@ -529,6 +567,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 function onCurveChange() {
+  $("btnDelete").disabled = S.running || isBuiltIn(S.curveName);
   const pts = S.points, i = S.sel;
   $("ptT").textContent = i !== null && pts[i] ? `${Math.round(pts[i][0])} s` : "–";
   $("ptF").textContent = i !== null && pts[i] ? `${Math.round(pts[i][1])}°F` : "–";
@@ -659,7 +698,8 @@ function render() {
   $("btnBoost").disabled = $("barBoost").disabled = !canBoost;
   $("btnUnboost").disabled = $("barUnboost").disabled = !(canBoost && S.runner.boosts.length);
   $("btnStop").disabled = $("barStop").disabled = !run;
-  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnDelete", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost"]) $(id).disabled = run;
+  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost"]) $(id).disabled = run;
+  $("btnDelete").disabled = run || isBuiltIn(S.curveName);
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;
   $("connectTip").hidden = con || run || S.demo;
