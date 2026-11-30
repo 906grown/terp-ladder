@@ -447,7 +447,6 @@ function drawGraph() {
     gx.strokeStyle = color; gx.lineWidth = width; gx.setLineDash(dash || []); gx.lineJoin = gx.lineCap = "round";
     gx.beginPath(); arr.forEach(([t, f], i) => (i ? gx.lineTo(tx(t), fy(f)) : gx.moveTo(tx(t), fy(f)))); gx.stroke(); gx.setLineDash([]);
   };
-  line(rows.filter((r) => r.dev !== null).map((r) => [r.t, r.dev]), C.target, 2, [6, 4]);
   line(rows.filter((r) => r.bowl !== null).map((r) => [r.t, r.bowl]), C.accent, 3);
   if (S.nowT !== null && S.nowT !== undefined && S.nowT >= 0) {
     const x = tx(S.nowT); gx.strokeStyle = C.now; gx.lineWidth = 2; gx.beginPath(); gx.moveTo(x, y0); gx.lineTo(x, y1); gx.stroke();
@@ -607,13 +606,13 @@ function drawGauge(temp, target, l1, l2) {
   }
   if (target) {
     const a = a0 + span * frac(target);
-    ga.strokeStyle = C.target; ga.lineWidth = 3;
+    ga.strokeStyle = C.curve; ga.lineWidth = 3;
     ga.beginPath(); ga.moveTo(cx + (r - 13) * Math.cos(a), cy + (r - 13) * Math.sin(a)); ga.lineTo(cx + (r + 9) * Math.cos(a), cy + (r + 9) * Math.sin(a)); ga.stroke();
   }
   ga.textAlign = "center"; ga.textBaseline = "middle";
   ga.fillStyle = C.text; ga.font = "800 40px system-ui"; ga.fillText(temp === null || temp === undefined ? "--" : `${Math.round(temp)}°`, cx, cy - 6);
   ga.fillStyle = C.dim; ga.font = "600 12px system-ui"; ga.fillText(l1, cx, cy + 26);
-  ga.fillStyle = target ? C.target : C.dim; ga.font = "700 12px system-ui"; ga.fillText(l2, cx, cy + 44);
+  ga.fillStyle = target ? C.curve : C.dim; ga.font = "700 12px system-ui"; ga.fillText(l2, cx, cy + 44);
 }
 
 // ------------------------------------------------------------------ session
@@ -712,7 +711,7 @@ function render() {
   const r = S.runner;
   if (run && r && r.rows.length) {
     const last = r.rows.at(-1), cs = r.curveStartEl;
-    drawGauge(last.bowl, last.dev || last.sp, last.phase.toUpperCase(), `target ${last.dev || last.sp}°F`);
+    drawGauge(last.bowl, last.sp, last.phase.toUpperCase(), `curve ${last.sp}°F`);
     $("phase").textContent = { preheat: "Preheating to your first point…", ramp: `Following your curve · aiming for ${last.sp}°F`, hold: `Holding at ${last.sp}°F` }[last.phase] || last.phase;
     if (cs !== null) {
       if (!S.counted) { S.counted = true; countSession(); }
