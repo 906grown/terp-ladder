@@ -28,6 +28,7 @@ const STATE_ACTIVE = 8;
 export const ABS_MIN_F = 400, ABS_MAX_F = 620;   // range for curve points (same as the Puffco app)
 export const BOOST_MAX_F = 640;                   // hard cap with boosts added, like the Puffco
 export const BOOST_AMOUNT_MAX_F = 36;
+export const BOOST_TIME_MIN_S = 5, BOOST_TIME_MAX_S = 60;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
@@ -289,8 +290,10 @@ export class Runner {
     this.interval = opts.interval ?? 1.0;
     this.preferMethod = opts.preferMethod || null;
     this.boostF = Number.isFinite(opts.boostF) ? Math.max(0, Math.min(BOOST_AMOUNT_MAX_F, opts.boostF)) : null;
+    this.boostS = Number.isFinite(opts.boostS) ? Math.max(BOOST_TIME_MIN_S, Math.min(BOOST_TIME_MAX_S, opts.boostS)) : null;
+    this.forceWriteUntil = 0;
     this.boosts = [];   // each boost: { temp, time } so the last one can be undone
-    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null;
+    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null; this._boostSecs = null;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
     this.rows = []; this.curveStartEl = null;
@@ -363,6 +366,15 @@ export class Runner {
     const ok = await this.p.write(P.BOOST_TEMP, encodeTemp(this.boostF * 5 / 9, enc));
     if (ok) this._boostDeltaF = this.boostF;
     this.log(`Boost amount +${this.boostF}°F: ${ok ? "set" : "REFUSED"}`);
+    if (this.boostS !== null && this.enc.time) {
+      const rawS = await this.p.read(P.BOOST_TIME, 8);
+      if (rawS && rawS.length >= 4) {
+        this.backup.set("bst_time", [P.BOOST_TIME, rawS.slice(0, 4)]);
+        const okS = await this.p.write(P.BOOST_TIME, encodeSeconds(this.boostS, this.enc.time));
+        if (okS) this._boostSecs = this.boostS;
+        this.log(`Boost time +${this.boostS}s: ${okS ? "set" : "REFUSED"}`);
+      }
+    }
   }
   undoBoost() {
     const b = this.boosts.pop();
@@ -480,6 +492,7 @@ export class Runner {
 
   /** The user's boost time in seconds (from the saved value if we changed it for boost steps). */
   async boostSecs() {
+    if (this._boostSecs) return this._boostSecs;
     const saved = this.backup.get("bst_time");
     const raw = saved ? saved[1] : await this.p.read(P.BOOST_TIME, 8);
     const s = raw && this.enc.time ? decodeSeconds(raw, this.enc.time) : null;
@@ -495,15 +508,19 @@ export class Runner {
     this._boostDeltaF = c ? Math.max(5, Math.min(60, c * 9 / 5)) : 15;
     return this._boostDeltaF;
   }
-  async boostDevice() {
+  /** kind "boost": hotter + longer. kind "extend": longer only, same temperature.
+   *  Both use the Puffco's own boost so its timer runs longer too; the app then sets the
+   *  temperature it wants (curve + boosts), so the Puffco can't add heat we didn't ask for. */
+  async boostDevice(kind = "boost") {
     const ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
     const secs = await this.boostSecs();
-    const bd = await this.boostDeltaF();
+    const bd = kind === "extend" ? 0 : await this.boostDeltaF();
     const add = Math.max(0, Math.min(bd, BOOST_MAX_F - (this.lastSp ?? 0)));
+    this.forceWriteUntil = now() + 4;
     this.extraTime += secs; this.extraTemp += add;
     this.boosts.push({ temp: add, time: secs });
     this.appBoostAt = now();   // so run() doesn't count the Puffco's matching jump a second time
-    this.log(`Boost ${ok ? "sent" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);
+    this.log(`${kind === "extend" ? "Extend" : "Boost"} ${ok ? "sent" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);
   }
 
   /** Runs the whole session. Resolves with an outcome string. Always call cleanup() afterwards. */
@@ -613,7 +630,7 @@ export class Runner {
             this.onBoost && this.onBoost();
           }
         }
-        if (this.method && (this.method === "boost" || this.boostReady || lastSent === null || Math.abs(sp - lastSent) >= 1)) {
+        if (this.method && (this.method === "boost" || this.boostReady || lastSent === null || Math.abs(sp - lastSent) >= 1 || t < this.forceWriteUntil)) {
           if (await this.setTarget(Math.round(sp))) lastSent = sp;
         }
       }

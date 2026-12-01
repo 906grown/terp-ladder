@@ -632,7 +632,7 @@ async function start() {
     (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
-  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value }, log);
+  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value, boostS: +$("optBoostTime").value }, log);
   S.runner.onBoost = () => { toast("Boost added - the curve continues hotter"); render(); };
   S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
   $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
@@ -656,7 +656,12 @@ async function start() {
 function boost() {
   const r = S.runner;
   if (!S.running || !r || r.curveStartEl === null) return;
-  r.boostDevice(); toast(`Boost sent (+${$("optBoost").value}°F)`, "warn"); render();
+  r.boostDevice("boost"); toast(`Boost: +${$("optBoost").value}°F, +${$("optBoostTime").value} s`, "warn"); render();
+}
+function extend() {
+  const r = S.runner;
+  if (!S.running || !r || r.curveStartEl === null) return;
+  r.boostDevice("extend"); toast(`Extended +${$("optBoostTime").value} s (same temperature)`); render();
 }
 function unboost() {
   const r = S.runner;
@@ -694,10 +699,10 @@ function render() {
   $("btnDisconnect").disabled = !con || run;
   $("btnStart").disabled = !con || run;
   const canBoost = run && S.runner && S.runner.curveStartEl !== null;
-  $("btnBoost").disabled = $("barBoost").disabled = !canBoost;
+  $("btnBoost").disabled = $("barBoost").disabled = $("barExtend").disabled = !canBoost;
   $("btnUnboost").disabled = $("barUnboost").disabled = !(canBoost && S.runner.boosts.length);
   $("btnStop").disabled = $("barStop").disabled = !run;
-  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost"]) $(id).disabled = run;
+  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost", "optBoostTime"]) $(id).disabled = run;
   $("btnDelete").disabled = run || isBuiltIn(S.curveName);
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;
@@ -743,7 +748,14 @@ $("btnDisconnect").onclick = () => { S.releasedForSwitch = false; disconnect("Di
 $("btnStart").onclick = start;
 $("btnBoost").onclick = $("barBoost").onclick = boost;
 $("btnUnboost").onclick = $("barUnboost").onclick = unboost;
-$("optBoost").addEventListener("input", () => { $("optBoostV").textContent = `+${$("optBoost").value}°F`; });
+function showBoostSettings() {
+  const f = $("optBoost").value, s = $("optBoostTime").value;
+  $("optBoostV").textContent = `+${f}°F`; $("optBoostTimeV").textContent = `+${s} s`;
+  $("barBoostV").textContent = `+${f}° +${s}s`; $("barExtendV").textContent = `+${s}s`;
+}
+$("barExtend").onclick = extend;
+$("optBoost").addEventListener("input", showBoostSettings);
+$("optBoostTime").addEventListener("input", showBoostSettings);
 $("btnStop").onclick = $("barStop").onclick = stop;
 $("scanAll").onclick = (e) => { e.preventDefault(); S.demo = false; S.device = null; connect({ chooser: true, all: true }); };
 $("demoLink").onclick = (e) => { e.preventDefault(); S.demo = true; connectDemo(); };
@@ -766,12 +778,13 @@ $("btnAddPt").onclick = () => {
 };
 $("btnDelPt").onclick = () => { if (!deletePoint(S.sel)) toast("Pick a point (not the first one) to remove", "warn"); };
 $("btnCsv").onclick = (e) => { e.preventDefault(); downloadCsv(); };
-for (const id of ["optSlot", "optTail", "optWarn", "optBoost", "optAlerts", "optWake", "optRelease"]) {
+for (const id of ["optSlot", "optTail", "optWarn", "optBoost", "optBoostTime", "optAlerts", "optWake", "optRelease"]) {
   const el = $(id), key = "opt." + id, saved = store.get(key, null);
   if (saved !== null) { if (el.type === "checkbox") el.checked = saved; else el.value = saved; }
   el.addEventListener("change", () => store.set(key, el.type === "checkbox" ? el.checked : el.value));
 }
-$("optBoostV").textContent = `+${$("optBoost").value}°F`;
+if (+$("optBoost").value < 1) $("optBoost").value = 1;   // older versions allowed +0; EXTEND covers that now
+showBoostSettings();
 window.addEventListener("resize", () => drawGraph());
 window.addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefault(); e.returnValue = ""; } });
 
