@@ -32,9 +32,11 @@ export const BOOST_TIME_MIN_S = 5, BOOST_TIME_MAX_S = 60;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
-const BOOST_DETECT_F = 6;
-const BOOST_SETTLE_S = 10;
-const TIME_MARGIN_S = 2;    // end a little before the Puffco's own 120 s timer  // no boost detection this long after the curve starts   // device target this far above what we sent = a boost happened
+const BOOST_DETECT_F = 6;    // device target this far above what we sent = a boost happened
+const BOOST_SETTLE_S = 10;   // no boost detection this long after the curve starts
+const TIME_MARGIN_S = 2;     // end a little before the Puffco's own 120 s limit
+const DEVICE_SLACK_S = 10;   // Puffco timer = curve + hold + this, so a lost link ends heating soon after
+const DEVICE_KEEP_S = 5;     // stretch the Puffco timer when it would end less than this after the app
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
 export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
   points: [[0, 430], [45, 515], [90, 600]] };
@@ -295,6 +297,8 @@ export class Runner {
     this.forceWriteUntil = 0;
     this.boosts = [];   // each boost: { temp, time } so the last one can be undone
     this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null; this._boostSecs = null; this.curveSp = null;
+    this.tCurve0 = null; this.deviceStartT = null; this.sessionS = MAX_SESSION_S; this.deviceAdded = 0;
+    this.timerExtendBroken = false; this.extendFails = 0;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
     this.rows = []; this.curveStartEl = null;
@@ -358,6 +362,8 @@ export class Runner {
   /** Set the Puffco's own boost step to the amount picked in the app, so a double-click on the
    *  Puffco and the app's BOOST button do the same thing. Restored afterwards with the slot. */
   async applyBoostAmount() {
+    // keep the originals so the timer-extend trick and cleanup can always put them back
+    if (!this.backup.has("bst_time")) { const r0 = await this.p.read(P.BOOST_TIME, 8); if (r0 && r0.length >= 4) this.backup.set("bst_time", [P.BOOST_TIME, r0.slice(0, 4)]); }
     if (this.boostF === null) return;
     const raw = await this.p.read(P.BOOST_TEMP, 8);
     const enc = decodeDeltaEnc(raw) || this.p.defaultEnc();
@@ -370,7 +376,7 @@ export class Runner {
     if (this.boostS !== null && this.enc.time) {
       const rawS = await this.p.read(P.BOOST_TIME, 8);
       if (rawS && rawS.length >= 4) {
-        this.backup.set("bst_time", [P.BOOST_TIME, rawS.slice(0, 4)]);
+        if (!this.backup.has("bst_time")) this.backup.set("bst_time", [P.BOOST_TIME, rawS.slice(0, 4)]);
         const okS = await this.p.write(P.BOOST_TIME, encodeSeconds(this.boostS, this.enc.time));
         if (okS) this._boostSecs = this.boostS;
         this.log(`Boost time +${this.boostS}s: ${okS ? "set" : "REFUSED"}`);
@@ -509,9 +515,37 @@ export class Runner {
     this._boostDeltaF = c ? Math.max(5, Math.min(60, c * 9 / 5)) : 15;
     return this._boostDeltaF;
   }
+  /** Seconds (on the curve clock) until the Puffco's own timer runs out. */
+  deviceEndTc() {
+    if (this.tCurve0 === null) return null;
+    const start = this.deviceStartT ?? this.tCurve0;   // its timer starts when it reports "heating"
+    return (start - this.tCurve0) + this.sessionS + this.deviceAdded;
+  }
+  /** Stretch the Puffco's own timer with one of its boosts set to +1°F (the smallest it allows),
+   *  then put the boost settings back and re-send our temperature right away. */
+  async extendDeviceTimer(secs) {
+    if (!this.enc.time) return false;
+    const encT = this.enc.bst || this.p.defaultEnc();
+    const tempNow = this._boostDeltaF ?? null, timeNow = this._boostSecs ?? null;
+    let ok = await this.p.write(P.BOOST_TEMP, encodeTemp(1 * 5 / 9, encT));
+    ok = (await this.p.write(P.BOOST_TIME, encodeSeconds(secs, this.enc.time))) && ok;
+    if (ok) {
+      if (!this.backup.has("bst_temp")) { /* original already read in applyBoostAmount when available */ }
+      ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
+    }
+    this.forceWriteUntil = now() + 4; this.appBoostAt = now();
+    // back to the session's boost settings so a double-click on the Puffco still does the normal boost
+    if (tempNow !== null) await this.p.write(P.BOOST_TEMP, encodeTemp(tempNow * 5 / 9, encT));
+    else if (this.backup.has("bst_temp")) await this.p.write(P.BOOST_TEMP, this.backup.get("bst_temp")[1]);
+    if (timeNow !== null) await this.p.write(P.BOOST_TIME, encodeSeconds(timeNow, this.enc.time));
+    else if (this.backup.has("bst_time")) await this.p.write(P.BOOST_TIME, this.backup.get("bst_time")[1]);
+    if (ok) this.deviceAdded += secs;
+    this.log(`Puffco timer ${ok ? "extended" : "COULDN'T be extended"} +${secs}s (via a +1°F boost)`);
+    return ok;
+  }
+
   /** kind "boost": hotter + longer. kind "extend": longer only, same temperature.
-   *  Both use the Puffco's own boost so its timer runs longer too; the app then sets the
-   *  temperature it wants (curve + boosts), so the Puffco can't add heat we didn't ask for. */
+   *  The app sets the temperature itself; the Puffco's timer is stretched separately (see run()). */
   /** Seconds that can still be added before the 120 s limit (from the start of the curve). */
   roomTime() { return this.endAt === null ? 0 : Math.max(0, MAX_SESSION_S - TIME_MARGIN_S - (this.endAt + this.extraTime)); }
   /** Degrees that can still be added before the 640°F cap. */
@@ -525,6 +559,7 @@ export class Runner {
     const steer = this.method && this.method !== "boost" && !this.boostReady;
     // Only fall back to the Puffco's own boost when the app can't set the temperature itself.
     const ok = steer ? true : add > 0 ? await this.p.write(P.MODE, new Uint8Array([MODE_BOOST])) : true;
+    if (!steer && add > 0 && ok) this.deviceAdded += await this.boostSecs();
     this.forceWriteUntil = now() + 4;
     this.extraTime += secs; this.extraTemp += add;
     this.boosts.push({ temp: add, time: secs });
@@ -542,9 +577,10 @@ export class Runner {
       this.tail = Math.max(0, MAX_SESSION_S - length);
       this.log(`Hold shortened to ${this.tail}s so the session fits the ${MAX_SESSION_S}s limit.`);
     }
-    // The Puffco's own timer gets the full 120 s so BOOST/EXTEND never need the Puffco's boost (which
-    // adds heat on its own). The app ends the session itself at curve + hold + extras, never past 120 s.
-    const sessionS = MAX_SESSION_S;
+    // Safety: the Puffco's own timer only covers the curve + hold + a few seconds, so if Bluetooth drops
+    // it shuts off soon after the planned end. EXTEND/BOOST stretch it only when needed (extendDeviceTimer).
+    const sessionS = Math.min(MAX_SESSION_S, Math.ceil(length + this.tail + DEVICE_SLACK_S));
+    this.sessionS = sessionS; this.deviceAdded = 0;
     this.endAt = length + this.tail;
 
     await this.backupSlot();
@@ -573,7 +609,8 @@ export class Runner {
         return (this.outcome = "stopped");
       }
       if (!p.connected) {
-        this.log(`Bluetooth link lost. The Puffco keeps its last target until its own timer ends (max ${sessionS}s). Turn it off by hand if needed.`);
+        const left = this.deviceEndTc() === null ? sessionS : Math.max(0, Math.round(this.deviceEndTc() - (t - this.tCurve0)));
+        this.log(`Bluetooth link lost. The Puffco keeps its last temperature until its own timer ends (about ${left}s from now). Turn it off by hand if needed.`);
         return (this.outcome = "link-lost");
       }
       const st = await p.state();
@@ -589,7 +626,7 @@ export class Runner {
       if (tCurve0 === null) {
         const reached = liveF !== null && liveF >= firstF - this.startWindow;
         if (st === STATE_ACTIVE || reached || t - tStart > 60) {
-          tCurve0 = t;
+          tCurve0 = t; this.tCurve0 = t;
           this.curveStartEl = t - tStart;
           if (!methodChecked) {
             this.log("Preheat done - finding how to steer the target:");
@@ -601,6 +638,7 @@ export class Runner {
           }
         }
       }
+      if (st === STATE_ACTIVE && this.deviceStartT === null) this.deviceStartT = t;
       if (st !== null && st !== prevState) { this.log(`[device state ${prevState} → ${st} ${STATE_NAMES[st] || ""}]`); prevState = st; }
       if (st !== null && st !== baseline && seenHeatingAt === null) seenHeatingAt = t;
       if (st !== null && seenHeatingAt !== null && t - seenHeatingAt > 3 && (st === baseline || st === 3 || st === 4)) {
@@ -619,6 +657,18 @@ export class Runner {
           const cut = Math.min(over, this.boosts[k].temp); this.boosts[k].temp -= cut; this.extraTemp -= cut; over -= cut;
         }
         sp = Math.min(BOOST_MAX_F, this.curveSp + this.extraTemp);
+        // keep the Puffco's own timer just ahead of the app's planned end (EXTEND/BOOST added time)
+        const short = this.endAt + this.extraTime + DEVICE_KEEP_S - this.deviceEndTc();
+        if (short > 0 && !this.timerExtendBroken && t - (this.extendTriedAt ?? -1e9) > 5) {
+          this.extendTriedAt = t;
+          const want = Math.min(60, Math.max(5, Math.ceil((short + DEVICE_KEEP_S) / 5) * 5));
+          const room = MAX_SESSION_S - (this.sessionS + this.deviceAdded);   // never past the Puffco's 120 s
+          const ok = room <= 0 ? true : await this.extendDeviceTimer(Math.min(want, room));
+          if (!ok && ++this.extendFails >= 2) {
+            this.timerExtendBroken = true;
+            this.log("  The Puffco wouldn't lengthen its timer; it may end the session a little early.");
+          }
+        }
         if (tc > length) {
           phase = "hold";
           if (tc > this.endAt + this.extraTime) {
@@ -645,7 +695,7 @@ export class Runner {
             this.forceWriteUntil = now() + 3;   // pull the Puffco's own boosted target back to ours
             this.extraTemp += add;
             sp = Math.min(BOOST_MAX_F, sp + add);
-            { const secs = Math.min(await this.boostSecs(), this.roomTime()); this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
+            { const full = await this.boostSecs(), secs = Math.min(full, this.roomTime()); this.deviceAdded += full; this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
             this.onBoost && this.onBoost();
           }
         }

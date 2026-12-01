@@ -1,6 +1,6 @@
 // Terp Ladder web app - UI. Created by TeejTimes and 906grown.
 import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
-  LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF } from "./puffco.js";
+  LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
 const PLOT_MAX_F = BOOST_MAX_F;   // graph shows up to 640°F so boosted heat stays visible
 import { SimProxy } from "./sim.js";
 
@@ -232,6 +232,16 @@ async function poll(first = false) {
     s.bat = await p.battery();
     if (first || s.name === undefined) { s.name = await p.name(); s.chamber = await p.chamber(); renderVapor(); }
     if (first || !s.dabsAt || Date.now() - s.dabsAt > 30000) { s.dabs = await p.dabs(); s.dabsAt = Date.now(); }
+    // which vapor mode the borrowed slot is on, for curves set to "Keep"
+    const slot = +$("optSlot").value - 1;
+    if (first || s.vaporSlot !== slot || !s.vaporAt || Date.now() - s.vaporAt > 15000) {
+      const raws = [];
+      for (let i = 0; i < 4; i++) raws.push(await p.read(P.slotVapor(i), 8));
+      const enc = detectVaporEnc(raws);
+      const name = enc && raws[slot] ? vaporName(raws[slot], enc) : null;
+      s.vaporSlot = slot; s.vaporAt = Date.now();
+      if (name !== s.slotVapor) { s.slotVapor = name && name !== "?" ? name : null; renderVapor(); onCurveChange(); }
+    }
   } catch (e) {} finally { pollBusy = false; }
 }
 setInterval(poll, 2000);
@@ -393,7 +403,8 @@ function renderVapor() {
     b.onclick = () => { S.vapor = k; renderVapor(); onCurveChange(); };
     seg.appendChild(b);
   }
-  $("vaporHint").textContent = S.vapor === "keep" ? "Uses whatever vapor mode the borrowed slot already has."
+  $("vaporHint").textContent = S.vapor === "keep"
+    ? (connected() && S.status.slotVapor ? `Keeps the Puffco's own setting for slot ${$("optSlot").value}: ${S.status.slotVapor}.` : "Keeps whatever vapor mode the borrowed Puffco slot already has.")
     : `Same as ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} in the Puffco app${S.vapor === "extreme" ? " (3DXL chamber only)" : ""}.`;
 }
 
@@ -565,6 +576,11 @@ document.addEventListener("keydown", (e) => {
   if (k) { e.preventDefault(); setPoint(S.sel, t + k[0], f + k[1], true); }
 });
 
+function vaporChip() {
+  const t = S.vapor !== "keep" ? `vapor: ${S.vapor[0].toUpperCase() + S.vapor.slice(1)}`
+    : connected() && S.status.slotVapor ? `vapor: ${S.status.slotVapor} (Puffco's)` : "vapor: Puffco's setting";
+  if ($("chipVapor").textContent !== t) $("chipVapor").textContent = t;
+}
 function onCurveChange() {
   $("btnDelete").disabled = S.running || isBuiltIn(S.curveName);
   const pts = S.points, i = S.sel;
@@ -576,7 +592,7 @@ function onCurveChange() {
   $("chipRange").textContent = `${Math.round(pts[0][1])}° → ${Math.round(Math.max(...pts.map((p) => p[1])))}°F`;
   $("chipLen").textContent = `${Math.round(pts.at(-1)[0])} s`;
   $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (steepest > STEEP_FPS ? " warn" : "");
-  $("chipVapor").textContent = S.vapor === "keep" ? "vapor: slot default" : `vapor: ${S.vapor[0].toUpperCase() + S.vapor.slice(1)}`;
+  vaporChip();
   $("curveTitle").textContent = S.curveName || "Untitled curve";
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
   store.set("working", { name: S.curveName, points: S.points, vapor: S.vapor }); // reopen exactly where you left off
@@ -691,6 +707,7 @@ function downloadCsv() {
 
 // ------------------------------------------------------------------ render loop
 function render() {
+  vaporChip();
   const con = connected(), run = S.running, s = S.status;
   // header pill
   let dot = C.muted, txt = "Offline";
