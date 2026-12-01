@@ -33,7 +33,8 @@ export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if i
 const OFFSET_MAX_C = 20.0;
 const BOOST_STEP_F = 9.0;
 const BOOST_DETECT_F = 6;
-const BOOST_SETTLE_S = 10;  // no boost detection this long after the curve starts   // device target this far above what we sent = a boost happened
+const BOOST_SETTLE_S = 10;
+const TIME_MARGIN_S = 2;    // end a little before the Puffco's own 120 s timer  // no boost detection this long after the curve starts   // device target this far above what we sent = a boost happened
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
 export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
   points: [[0, 430], [45, 515], [90, 600]] };
@@ -293,7 +294,7 @@ export class Runner {
     this.boostS = Number.isFinite(opts.boostS) ? Math.max(BOOST_TIME_MIN_S, Math.min(BOOST_TIME_MAX_S, opts.boostS)) : null;
     this.forceWriteUntil = 0;
     this.boosts = [];   // each boost: { temp, time } so the last one can be undone
-    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null; this._boostSecs = null;
+    this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null; this._boostSecs = null; this.curveSp = null;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
     this.rows = []; this.curveStartEl = null;
@@ -511,16 +512,25 @@ export class Runner {
   /** kind "boost": hotter + longer. kind "extend": longer only, same temperature.
    *  Both use the Puffco's own boost so its timer runs longer too; the app then sets the
    *  temperature it wants (curve + boosts), so the Puffco can't add heat we didn't ask for. */
+  /** Seconds that can still be added before the 120 s limit (from the start of the curve). */
+  roomTime() { return this.endAt === null ? 0 : Math.max(0, MAX_SESSION_S - TIME_MARGIN_S - (this.endAt + this.extraTime)); }
+  /** Degrees that can still be added before the 640°F cap. */
+  roomTemp() { return this.curveSp === null ? 0 : Math.max(0, BOOST_MAX_F - (this.curveSp + this.extraTemp)); }
   async boostDevice(kind = "boost") {
-    const ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
-    const secs = await this.boostSecs();
+    const secs = Math.min(await this.boostSecs(), this.roomTime());
     const bd = kind === "extend" ? 0 : await this.boostDeltaF();
-    const add = Math.max(0, Math.min(bd, BOOST_MAX_F - (this.lastSp ?? 0)));
+    // the target is always clamped to 640°F, so later, hotter parts of the curve can't pass it either
+    const add = Math.max(0, Math.min(bd, this.roomTemp()));
+    if (secs <= 0 && add <= 0) { this.log(`${kind === "extend" ? "Extend" : "Boost"}: already at the ${MAX_SESSION_S}s / ${BOOST_MAX_F}°F limits`); return null; }
+    const steer = this.method && this.method !== "boost" && !this.boostReady;
+    // Only fall back to the Puffco's own boost when the app can't set the temperature itself.
+    const ok = steer ? true : add > 0 ? await this.p.write(P.MODE, new Uint8Array([MODE_BOOST])) : true;
     this.forceWriteUntil = now() + 4;
     this.extraTime += secs; this.extraTemp += add;
     this.boosts.push({ temp: add, time: secs });
     this.appBoostAt = now();   // so run() doesn't count the Puffco's matching jump a second time
-    this.log(`${kind === "extend" ? "Extend" : "Boost"} ${ok ? "sent" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);
+    this.log(`${kind === "extend" ? "Extend" : "Boost"} ${ok ? "added" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);
+    return { temp: add, time: secs };
   }
 
   /** Runs the whole session. Resolves with an outcome string. Always call cleanup() afterwards. */
@@ -532,7 +542,9 @@ export class Runner {
       this.tail = Math.max(0, MAX_SESSION_S - length);
       this.log(`Hold shortened to ${this.tail}s so the session fits the ${MAX_SESSION_S}s limit.`);
     }
-    const sessionS = Math.min(MAX_SESSION_S, Math.ceil(length + this.tail + 10));
+    // The Puffco's own timer gets the full 120 s so BOOST/EXTEND never need the Puffco's boost (which
+    // adds heat on its own). The app ends the session itself at curve + hold + extras, never past 120 s.
+    const sessionS = MAX_SESSION_S;
     this.endAt = length + this.tail;
 
     await this.backupSlot();
@@ -600,7 +612,13 @@ export class Runner {
       let sp = firstF;
       if (tCurve0 !== null) {
         const tc = t - tCurve0;
-        sp = Math.min(BOOST_MAX_F, setpointAt(this.curve, tc) + this.extraTemp);
+        this.curveSp = setpointAt(this.curve, tc);
+        // as the curve climbs, trim boosts that no longer fit under 640°F so UNDO always has an effect
+        let over = this.curveSp + this.extraTemp - BOOST_MAX_F;
+        for (let k = this.boosts.length - 1; over > 0 && k >= 0; k--) {
+          const cut = Math.min(over, this.boosts[k].temp); this.boosts[k].temp -= cut; this.extraTemp -= cut; over -= cut;
+        }
+        sp = Math.min(BOOST_MAX_F, this.curveSp + this.extraTemp);
         if (tc > length) {
           phase = "hold";
           if (tc > this.endAt + this.extraTime) {
@@ -623,10 +641,11 @@ export class Runner {
           const appPressed = now() - this.appBoostAt < 4;   // the app's BOOST already added its heat
           if (!appPressed && step >= Math.max(BOOST_DETECT_F, bd * 0.6) && t - this.lastDetect > 1) {
             this.lastDetect = t;
-            const add = Math.max(0, Math.min(bd, BOOST_MAX_F - sp));
+            const add = Math.max(0, Math.min(bd, this.roomTemp()));
+            this.forceWriteUntil = now() + 3;   // pull the Puffco's own boosted target back to ours
             this.extraTemp += add;
             sp = Math.min(BOOST_MAX_F, sp + add);
-            { const secs = await this.boostSecs(); this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
+            { const secs = Math.min(await this.boostSecs(), this.roomTime()); this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
             this.onBoost && this.onBoost();
           }
         }

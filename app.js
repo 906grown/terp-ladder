@@ -656,12 +656,20 @@ async function start() {
 function boost() {
   const r = S.runner;
   if (!S.running || !r || r.curveStartEl === null) return;
-  r.boostDevice("boost"); toast(`Boost: +${$("optBoost").value}°F, +${$("optBoostTime").value} s`, "warn"); render();
+  r.boostDevice("boost").then((b) => {
+    if (!b) toast(`Already at the ${MAX_SESSION_S} s and ${BOOST_MAX_F}°F limits`, "warn");
+    else toast(`Boost: +${Math.round(b.temp)}°F, +${Math.round(b.time)} s` + (b.temp < +$("optBoost").value || b.time < +$("optBoostTime").value ? " (limit reached)" : ""), "warn");
+    render();
+  });
 }
 function extend() {
   const r = S.runner;
   if (!S.running || !r || r.curveStartEl === null) return;
-  r.boostDevice("extend"); toast(`Extended +${$("optBoostTime").value} s (same temperature)`); render();
+  r.boostDevice("extend").then((b) => {
+    if (!b) toast(`Already at the ${MAX_SESSION_S} s limit`, "warn");
+    else toast(`Extended +${Math.round(b.time)} s (same temperature)` + (b.time < +$("optBoostTime").value ? " - limit reached" : ""));
+    render();
+  });
 }
 function unboost() {
   const r = S.runner;
@@ -699,7 +707,8 @@ function render() {
   $("btnDisconnect").disabled = !con || run;
   $("btnStart").disabled = !con || run;
   const canBoost = run && S.runner && S.runner.curveStartEl !== null;
-  $("btnBoost").disabled = $("barBoost").disabled = $("barExtend").disabled = !canBoost;
+  $("btnBoost").disabled = $("barBoost").disabled = !(canBoost && (S.runner.roomTime() > 0 || S.runner.roomTemp() > 0));
+  $("barExtend").disabled = !(canBoost && S.runner.roomTime() > 0);
   $("btnUnboost").disabled = $("barUnboost").disabled = !(canBoost && S.runner.boosts.length);
   $("btnStop").disabled = $("barStop").disabled = !run;
   for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost", "optBoostTime"]) $(id).disabled = run;
