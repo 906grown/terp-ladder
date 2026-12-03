@@ -1,6 +1,6 @@
 // Terp Ladder web app - UI. Created by TeejTimes and 906grown.
 import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
-  LEGACY_SERVICE, MAX_SESSION_S, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
+  LEGACY_SERVICE, MAX_SESSION_S, STEEP_MAX_FPS, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
 const PLOT_MAX_F = BOOST_MAX_F;   // graph shows up to 640°F so boosted heat stays visible
 import { SimProxy } from "./sim.js";
 
@@ -8,9 +8,13 @@ const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const C = { bg: css("--bg"), card: css("--card"), hi: css("--hi"), plot: css("--plot"), border: css("--border"),
   grid: css("--grid"), text: css("--text"), dim: css("--dim"), muted: css("--muted"), accent: css("--accent"),
-  curve: css("--curve"), sel: css("--sel"), steep: css("--steep"), target: css("--target"), now: css("--now"),
+  curve: css("--curve"), sel: css("--sel"), steep: css("--steep"), fast: css("--fast"), target: css("--target"), now: css("--now"),
   fill: "#132237" };
-const T_MAX = MAX_SESSION_S, T_VIEW = 90, STEEP_FPS = 3;
+const T_MAX = MAX_SESSION_S, T_VIEW = 90;
+// Curve slope colors (°F per second): blue = the bowl follows smoothly, yellow = fast (the bowl may lag
+// or overshoot a little), red = near the fastest the Proxy can heat (the bowl will fall behind).
+const FAST_FPS = 3, STEEP_FPS = STEEP_MAX_FPS;
+const slopeColor = (s) => s > STEEP_FPS ? C.steep : s > FAST_FPS ? C.fast : C.curve;
 const store = {
   get(k, d) { try { const v = localStorage.getItem("hs." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem("hs." + k, JSON.stringify(v)); } catch (e) {} },
@@ -468,7 +472,7 @@ function drawGraph() {
   gx.lineWidth = 3; gx.lineCap = "round";
   for (let i = 1; i < pts.length; i++) {
     const [t0, f0] = pts[i - 1], [t1, f1] = pts[i];
-    gx.strokeStyle = t1 > t0 && (f1 - f0) / (t1 - t0) > STEEP_FPS ? C.steep : C.curve;
+    gx.strokeStyle = t1 > t0 ? slopeColor((f1 - f0) / (t1 - t0)) : C.curve;
     gx.beginPath(); gx.moveTo(tx(t0), fy(f0)); gx.lineTo(tx(t1), fy(f1)); gx.stroke();
   }
   gx.setLineDash([2, 4]); gx.lineWidth = 2; gx.strokeStyle = C.curve; gx.beginPath();
@@ -591,7 +595,7 @@ function onCurveChange() {
   for (let k = 1; k < pts.length; k++) if (pts[k][0] > pts[k - 1][0]) steepest = Math.max(steepest, (pts[k][1] - pts[k - 1][1]) / (pts[k][0] - pts[k - 1][0]));
   $("chipRange").textContent = `${Math.round(pts[0][1])}° → ${Math.round(Math.max(...pts.map((p) => p[1])))}°F`;
   $("chipLen").textContent = `${Math.round(pts.at(-1)[0])} s`;
-  $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (steepest > STEEP_FPS ? " warn" : "");
+  $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (steepest > STEEP_FPS ? " warn" : steepest > FAST_FPS ? " fast" : "");
   vaporChip();
   $("curveTitle").textContent = S.curveName || "Untitled curve";
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
@@ -644,7 +648,7 @@ async function start() {
   const vap = S.vapor === "keep" ? "" : ` in ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} mode`;
   const ok = await dialog(S.demo ? "Start demo session?" : "Start heating?",
     `Preheat to ${curve.points[0][1]}°F, follow the curve to ${peak}°F over ${len} s, then hold ${tail} s${vap}.` +
-    (curve.steep.length ? "\n\nSome parts are steeper than the heater can follow (red on the graph)." : "") +
+    (curve.steep.length ? "\n\nSome parts climb faster than the Proxy can heat (red on the graph), so the bowl will fall behind there." : "") +
     (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}

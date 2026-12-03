@@ -26,7 +26,10 @@ export const STATE_NAMES = { 3: "off", 4: "sleep", 5: "idle", 6: "temp select", 
 const STATE_ACTIVE = 8;
 
 export const ABS_MIN_F = 400, ABS_MAX_F = 620;   // range for curve points (same as the Puffco app)
-export const BOOST_MAX_F = 640;                   // hard cap with boosts added, like the Puffco
+export const BOOST_MAX_F = 640;
+// About the fastest the Proxy's heater can climb in a sustained ramp (°F/s). Short jumps (like a boost)
+// can briefly go faster. Estimate from session graphs; tune with real session CSVs.
+export const STEEP_MAX_FPS = 10;                   // hard cap with boosts added, like the Puffco
 export const BOOST_AMOUNT_MAX_F = 36;
 export const BOOST_TIME_MIN_S = 5, BOOST_TIME_MAX_S = 60;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
@@ -144,7 +147,7 @@ export function validateCurve(curve) {
   const steep = [];
   for (let i = 1; i < pts.length; i++) {
     const [t0, v0] = pts[i - 1], [t1, v1] = pts[i];
-    if (t1 > t0 && (v1 - v0) / (t1 - t0) > 3) steep.push(`${t0}-${t1}s`);
+    if (t1 > t0 && (v1 - v0) / (t1 - t0) > STEEP_MAX_FPS) steep.push(`${t0}-${t1}s`);
   }
   return { ...curve, units: "F", points: pts, steep };
 }
