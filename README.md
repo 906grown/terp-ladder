@@ -88,3 +88,9 @@ Each entry looks like:
 ```json
 { "name": "Sunday Sipper", "author": "TeejTimes", "notes": "Good on Bold", "vapor": "bold", "points": [[0, 450], [30, 500], [60, 540]] }
 ```
+
+## Credits
+
+Terp Ladder is an independent project by **TeejTimes & 906grown**. It wouldn't exist without the community work that figured out how Puffco devices talk over Bluetooth. Thanks especially to **puffsn0w** (https://puffsn0w.terpscoops.com), whose open-source Puffco tool inspired this app, and to the PuffcoBLE, puffco-py and puffco-lorax-decode projects.
+
+Terp Ladder is not affiliated with or endorsed by Puffco or puffsn0w. Puffco, Proxy and Peak Pro are trademarks of their respective owners.
