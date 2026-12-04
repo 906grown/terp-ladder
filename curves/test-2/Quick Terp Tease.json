@@ -1,0 +1,24 @@
+{
+  "name": "Quick Terp Tease",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish.",
+  "points": [
+    [
+      0,
+      410
+    ],
+    [
+      15,
+      430
+    ],
+    [
+      24,
+      575
+    ],
+    [
+      40,
+      575
+    ]
+  ]
+}

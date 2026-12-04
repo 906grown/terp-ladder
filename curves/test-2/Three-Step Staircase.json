@@ -1,0 +1,32 @@
+{
+  "name": "Three-Step Staircase",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Simplified ladder with three generous 20-second plateaus for easy draw pacing.",
+  "points": [
+    [
+      0,
+      415
+    ],
+    [
+      20,
+      415
+    ],
+    [
+      24,
+      490
+    ],
+    [
+      44,
+      490
+    ],
+    [
+      50.5,
+      585
+    ],
+    [
+      70,
+      585
+    ]
+  ]
+}

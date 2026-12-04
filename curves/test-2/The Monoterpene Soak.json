@@ -1,0 +1,28 @@
+{
+  "name": "The Monoterpene Soak",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing.",
+  "points": [
+    [
+      0,
+      400
+    ],
+    [
+      30,
+      415
+    ],
+    [
+      45,
+      435
+    ],
+    [
+      55,
+      520
+    ],
+    [
+      75,
+      560
+    ]
+  ]
+}

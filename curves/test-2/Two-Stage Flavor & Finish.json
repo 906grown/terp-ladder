@@ -1,0 +1,24 @@
+{
+  "name": "Two-Stage Flavor & Finish",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Splits the session into a low-temp tasting plateau and a high-temp extraction plateau.",
+  "points": [
+    [
+      0,
+      420
+    ],
+    [
+      30,
+      420
+    ],
+    [
+      38,
+      560
+    ],
+    [
+      65,
+      560
+    ]
+  ]
+}

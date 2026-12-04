@@ -1,0 +1,24 @@
+{
+  "name": "Cold-Start Rocket",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Mirrors a traditional torch cold-start: low puddle melt then max-speed climb to clouds.",
+  "points": [
+    [
+      0,
+      400
+    ],
+    [
+      12,
+      410
+    ],
+    [
+      24,
+      600
+    ],
+    [
+      45,
+      600
+    ]
+  ]
+}

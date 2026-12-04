@@ -251,6 +251,24 @@ async function poll(first = false) {
 setInterval(poll, 2000);
 
 // ------------------------------------------------------------------ curves
+// Built-in curves, in folders. Test 1 = the first set; Test 2 = the 12/3 terpene set (arrival points of a
+// few climbs moved 0.5-2 s later so every climb fits what the Proxy's heater can actually do).
+const PRESET_GROUPS = {
+  "Test 1": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step"],
+  "Test 2": ["The Terp Ladder", "The Monoterpene Soak", "The S-Curve Sommelier", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Sesquiterpene & Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
+};
+const PRESET_NOTES = {
+  "The Terp Ladder": "Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds.",
+  "The Monoterpene Soak": "Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing.",
+  "The S-Curve Sommelier": "Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly.",
+  "Cold-Start Rocket": "Mirrors a traditional torch cold-start: low puddle melt then max-speed climb to clouds.",
+  "Two-Stage Flavor & Finish": "Splits the session into a low-temp tasting plateau and a high-temp extraction plateau.",
+  "The Slow Burn Marathon": "Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second.",
+  "The Exponential Kick": "Hangs in the low 400s for two-thirds of the session, then exponentially curves up.",
+  "Sesquiterpene & Cannabinoid Deep Dive": "Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation.",
+  "Three-Step Staircase": "Simplified ladder with three generous 20-second plateaus for easy draw pacing.",
+  "Quick Terp Tease": "Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish."
+};
 const PRESETS = {
   "Low to High": [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]],
   "Terp Climb": [[0, 440], [15, 440], [35, 480], [45, 480], [75, 540], [90, 570], [100, 585]],
@@ -262,8 +280,18 @@ const PRESETS = {
   "Double-Boost Curve": [[0, 470], [25, 525], [45, 525], [65, 580], [80, 580]],
   "Micro-Creep": [[0, 490], [30, 505], [60, 520]],
   "Stair Step": [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]],
+  "The Terp Ladder": [[0, 400], [6, 400], [7.5, 425], [18, 425], [19.5, 450], [30, 450], [31.5, 475], [42, 475], [43.5, 500], [54, 500], [55.5, 525], [66, 525], [68, 550], [78, 550], [82.5, 600], [90, 600]],
+  "The Monoterpene Soak": [[0, 400], [30, 415], [45, 435], [55, 520], [75, 560]],
+  "The S-Curve Sommelier": [[0, 400], [15, 410], [25, 435], [35, 480], [45, 535], [55, 575], [65, 595], [80, 600]],
+  "Cold-Start Rocket": [[0, 400], [12, 410], [24, 600], [45, 600]],
+  "Two-Stage Flavor & Finish": [[0, 420], [30, 420], [38, 560], [65, 560]],
+  "The Slow Burn Marathon": [[0, 400], [30, 450], [60, 500], [90, 550], [120, 600]],
+  "The Exponential Kick": [[0, 400], [20, 405], [35, 420], [45, 455], [52, 515], [60, 600]],
+  "Sesquiterpene & Cannabinoid Deep Dive": [[0, 450], [20, 465], [45, 495], [65, 535], [85, 580]],
+  "Three-Step Staircase": [[0, 415], [20, 415], [24, 490], [44, 490], [50.5, 585], [70, 585]],
+  "Quick Terp Tease": [[0, 410], [15, 430], [24, 575], [40, 575]],
 };
-const PRESETS_VERSION = 5;
+const PRESETS_VERSION = 6;
 const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb" };
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
 const RETIRED = {
@@ -307,10 +335,10 @@ function saveCurves(c) { store.set("curves", c); }
 function refreshCurveSel(select) {
   const sel = $("curveSel"), c = curves();
   const opt = (n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`;
-  const mine = Object.keys(c).filter((n) => !isBuiltIn(n)).sort(), built = Object.keys(c).filter(isBuiltIn).sort();
+  const mine = Object.keys(c).filter((n) => !isBuiltIn(n)).sort();
   sel.innerHTML = '<option value="">(unsaved curve)</option>' +
     (mine.length ? `<optgroup label="My curves">${mine.map(opt).join("")}</optgroup>` : "") +
-    `<optgroup label="Built-in curves">${built.map(opt).join("")}</optgroup>`;
+    Object.entries(PRESET_GROUPS).map(([g, names]) => `<optgroup label="${escapeHtml(g)}">${names.filter((n) => c[n]).map(opt).join("")}</optgroup>`).join("");
   sel.value = select ?? S.curveName ?? "";
 }
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
@@ -620,6 +648,8 @@ function onCurveChange() {
   $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (load > STEEP_LOAD ? " warn" : steepest > FAST_FPS ? " fast" : "");
   vaporChip();
   $("curveTitle").textContent = S.curveName || "Untitled curve";
+  const note = S.curveName && PRESET_NOTES[S.curveName];
+  $("curveNote").textContent = note || ""; $("curveNote").hidden = !note;
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
   store.set("working", { name: S.curveName, points: S.points, vapor: S.vapor }); // reopen exactly where you left off
   drawGraph();

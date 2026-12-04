@@ -1,0 +1,40 @@
+{
+  "name": "The S-Curve Sommelier",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly.",
+  "points": [
+    [
+      0,
+      400
+    ],
+    [
+      15,
+      410
+    ],
+    [
+      25,
+      435
+    ],
+    [
+      35,
+      480
+    ],
+    [
+      45,
+      535
+    ],
+    [
+      55,
+      575
+    ],
+    [
+      65,
+      595
+    ],
+    [
+      80,
+      600
+    ]
+  ]
+}

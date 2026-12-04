@@ -1,0 +1,28 @@
+{
+  "name": "Sesquiterpene & Cannabinoid Deep Dive",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation.",
+  "points": [
+    [
+      0,
+      450
+    ],
+    [
+      20,
+      465
+    ],
+    [
+      45,
+      495
+    ],
+    [
+      65,
+      535
+    ],
+    [
+      85,
+      580
+    ]
+  ]
+}

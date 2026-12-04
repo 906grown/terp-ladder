@@ -1,0 +1,28 @@
+{
+  "name": "The Slow Burn Marathon",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second.",
+  "points": [
+    [
+      0,
+      400
+    ],
+    [
+      30,
+      450
+    ],
+    [
+      60,
+      500
+    ],
+    [
+      90,
+      550
+    ],
+    [
+      120,
+      600
+    ]
+  ]
+}

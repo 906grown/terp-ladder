@@ -7,9 +7,10 @@ Works in **Chrome on Android**, and **Chrome or Edge on Windows, Mac and Linux**
 iPhone: use the free **Bluefy** browser (Safari can't do Bluetooth).
 
 ## Included curves
-These come built into the app, and as files in [`curves/`](curves) you can import or remix.
-Every one stays within what the heater can actually follow (no climb faster than 3°F per second).
+These come built into the app (in the curve list's **Test 1** and **Test 2** folders), and as files in [`curves/`](curves) you can import or remix.
+Every climb stays within what the Proxy's heater can actually do, measured on a real Proxy: about 20°F per second up to 480°F, easing to 10°F per second near 600°F.
 
+### Test 1 ([`curves/test-1`](curves/test-1))
 | Curve | Range | Length | Shape |
 |---|---|---|---|
 | Low to High | 430 → 600°F | 100 s | the original: five even steps up the range |
@@ -22,6 +23,22 @@ Every one stays within what the heater can actually follow (no climb faster than
 | Double-Boost Curve | 470 → 580°F | 80 s | climb, 20 s breather, final push |
 | Micro-Creep | 490 → 520°F | 60 s | ultra-subtle 0.5°F/s creep to offset cooling airflow |
 | Stair Step | 450 → 600°F | 90 s | four climbs, each followed by a hold |
+
+### Test 2 ([`curves/test-2`](curves/test-2))
+A terpene-focused set. A few steep climbs arrive 0.5–2 s later than first drawn so the heater can keep up.
+
+| Curve | Range | Length | Shape |
+|---|---|---|---|
+| The Terp Ladder | 400 → 600°F | 90 s | Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds. |
+| The Monoterpene Soak | 400 → 560°F | 75 s | Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing. |
+| The S-Curve Sommelier | 400 → 600°F | 80 s | Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly. |
+| Cold-Start Rocket | 400 → 600°F | 45 s | Mirrors a traditional torch cold-start: low puddle melt then max-speed climb to clouds. |
+| Two-Stage Flavor & Finish | 420 → 560°F | 65 s | Splits the session into a low-temp tasting plateau and a high-temp extraction plateau. |
+| The Slow Burn Marathon | 400 → 600°F | 120 s | Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second. |
+| The Exponential Kick | 400 → 600°F | 60 s | Hangs in the low 400s for two-thirds of the session, then exponentially curves up. |
+| Sesquiterpene & Cannabinoid Deep Dive | 450 → 580°F | 85 s | Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation. |
+| Three-Step Staircase | 415 → 585°F | 70 s | Simplified ladder with three generous 20-second plateaus for easy draw pacing. |
+| Quick Terp Tease | 410 → 575°F | 40 s | Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish. |
 
 Make your own: drag points on the graph, then **Save as**. **Share** turns any curve into a link.
 

@@ -1,0 +1,32 @@
+{
+  "name": "The Exponential Kick",
+  "units": "F",
+  "vapor": "keep",
+  "notes": "Hangs in the low 400s for two-thirds of the session, then exponentially curves up.",
+  "points": [
+    [
+      0,
+      400
+    ],
+    [
+      20,
+      405
+    ],
+    [
+      35,
+      420
+    ],
+    [
+      45,
+      455
+    ],
+    [
+      52,
+      515
+    ],
+    [
+      60,
+      600
+    ]
+  ]
+}
