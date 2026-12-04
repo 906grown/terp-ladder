@@ -332,7 +332,8 @@ export class Runner {
     // subtract so the bowl follows curve + the app's boosts only (never negative: it only ever removes heat).
     this.baseBias = null; this.comp = 0; this.nativeBoosted = false; this.lastWritten = null;
     this.tCurve0 = null; this.deviceStartT = null; this.sessionS = MAX_SESSION_S; this.deviceAdded = 0;
-    this.timerExtendBroken = false; this.extendFails = 0;
+    // noTimerExtend: this Puffco ignored the timer stretch before, so never plan past its own timer
+    this.timerExtendBroken = !!opts.noTimerExtend; this.extendFails = 0; this.endedEarly = false; this.nullDev = 0;
     this.backup = new Map();
     this.method = null; this.enc = {}; this.baseC = null;
     this.rows = []; this.curveStartEl = null;
@@ -592,7 +593,13 @@ export class Runner {
     if (adjust && expectF > 0) this.comp = Math.min(COMP_MAX_F, this.comp + expectF);
   }
   /** Seconds that can still be added before the 120 s limit (from the start of the curve). */
-  roomTime() { return this.endAt === null ? 0 : Math.max(0, MAX_SESSION_S - TIME_MARGIN_S - (this.endAt + this.extraTime)); }
+  roomTime() {
+    if (this.endAt === null) return 0;
+    let cap = MAX_SESSION_S - TIME_MARGIN_S;
+    // when the Puffco won't stretch its timer, only use time it already has (minus a safety margin)
+    if (this.timerExtendBroken && this.deviceEndTc() !== null) cap = Math.min(cap, this.deviceEndTc() - TIME_MARGIN_S);
+    return Math.max(0, Math.floor(cap - (this.endAt + this.extraTime)));
+  }
   /** Degrees that can still be added before the 640°F cap. */
   roomTemp() { return this.curveSp === null ? 0 : Math.max(0, BOOST_MAX_F - (this.curveSp + this.extraTemp)); }
   async boostDevice(kind = "boost") {
@@ -614,6 +621,16 @@ export class Runner {
     return { temp: add, time: secs };
   }
 
+  /** The Puffco ended on its own. If that was before the app's planned end with added time, its timer
+   *  didn't stretch: flag it so the app never counts on that again for this Puffco. */
+  _endedOnDevice(t, why) {
+    const left = this.tCurve0 === null ? null : this.timeLeft(t - this.tCurve0);
+    this.endedEarly = left !== null && left > 2 && this.deviceAdded > 0;
+    this.log(`Session ended on the device (${why})` + (left !== null && left > 1 ? `, ${Math.round(left)}s before the app's planned end.` : "."));
+    if (this.endedEarly) this.log("  The Puffco didn't take the extra time; EXTEND/BOOST time will stay inside its own timer from now on.");
+    return (this.outcome = "device-ended");
+  }
+
   /** Runs the whole session. Resolves with an outcome string. Always call cleanup() afterwards. */
   async run() {
     const p = this.p, pts = this.curve.points;
@@ -625,10 +642,8 @@ export class Runner {
     }
     // Safety: the Puffco's own timer only covers the curve + hold + a few seconds, so if Bluetooth drops
     // it shuts off soon after the planned end. EXTEND/BOOST stretch it only when needed (extendDeviceTimer).
-    // It also gets room for one EXTEND/BOOST up front: on the Proxy the +1°F boost trick that stretches
-    // the timer mid-session didn't always take (12/4 CSV: the session ended early after EXTEND).
-    const headroom = this.boostS ?? 15;
-    const sessionS = Math.min(MAX_SESSION_S, Math.ceil(length + this.tail + DEVICE_SLACK_S + headroom));
+    // Fail-safe: never give the Puffco timer more than this; added time only comes from extendDeviceTimer.
+    const sessionS = Math.min(MAX_SESSION_S, Math.ceil(length + this.tail + DEVICE_SLACK_S));
     this.sessionS = sessionS; this.deviceAdded = 0;
     this.endAt = length + this.tail;
 
@@ -691,8 +706,7 @@ export class Runner {
       if (st !== null && st !== prevState) { this.log(`[device state ${prevState} → ${st} ${STATE_NAMES[st] || ""}]`); prevState = st; }
       if (st !== null && st !== baseline && seenHeatingAt === null) seenHeatingAt = t;
       if (st !== null && seenHeatingAt !== null && t - seenHeatingAt > 3 && (st === baseline || st === 3 || st === 4)) {
-        this.log(`Session ended on the device (state ${st} ${STATE_NAMES[st] || ""}).`);
-        return (this.outcome = "device-ended");
+        return this._endedOnDevice(t, `state ${st} ${STATE_NAMES[st] || ""}`);
       }
 
       let phase = tCurve0 === null ? "preheat" : "ramp";
@@ -772,6 +786,16 @@ export class Runner {
         }
       }
       if (tCurve0 !== null) this.prevDev = devT;
+      // The Proxy can stop heating while its state still reads "heating" (12/4 CSV): no target and the
+      // bowl dropping fast. Treat that as the session ending; send STOP too so it can't come back on.
+      if (tCurve0 !== null) {
+        const prev = this.rows.at(-1), falling = prev && prev.bowl !== null && liveF !== null && prev.bowl - liveF >= 8;
+        this.nullDev = devT === null ? this.nullDev + 1 : 0;
+        if (this.nullDev >= 2 && falling) {
+          await p.write(P.MODE, new Uint8Array([MODE_ABORT]));
+          return this._endedOnDevice(t, "heater turned off");
+        }
+      }
       const el = t - tStart;
       this.rows.push({ el: Math.round(el * 10) / 10, phase, sp: Math.round(sp), sent: this.lastWritten, dev: devT === null ? null : Math.round(devT),
         bowl: liveF === null ? null : Math.round(liveF), st });

@@ -737,13 +737,13 @@ async function start() {
     (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
-  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value, boostS: +$("optBoostTime").value }, log);
+  S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value, boostS: +$("optBoostTime").value, noTimerExtend: store.get("noTimerExtend." + deviceKey(), false) }, log);
   S.runner.onBoost = () => { toast("Boost added - the curve continues hotter"); render(); };
   S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
   $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
   wake(true); render();
   let outcome = "error";
-  try { outcome = await S.runner.run(); }
+  try { outcome = await S.runner.run(); if (S.runner.endedEarly) { store.set("noTimerExtend." + deviceKey(), true); } }
   catch (e) { log(`Session error: ${e.message}`); try { await S.p.write("/p/app/mc", new Uint8Array([8])); } catch (e2) {} }
   finally {
     try { await S.runner.cleanup(); } catch (e) { log(`Restore problem: ${e.message}`); }
@@ -753,7 +753,7 @@ async function start() {
     $("btnCsv").hidden = !S.lastRows.length;
     const msg = { finished: "Session finished", stopped: "Stopped", "device-ended": "The Puffco ended the session",
       "link-lost": "Bluetooth link lost", "no-readings": "Stopped: no readings" }[outcome] || "Session ended";
-    toast(msg, outcome === "finished" ? "ok" : "warn");
+    toast(S.runner && S.runner.endedEarly ? "The Puffco wouldn't take the extra time. From now on EXTEND/BOOST stay inside its own timer." : msg, outcome === "finished" ? "ok" : "warn");
     $("phase").textContent = outcome === "finished" ? "Done. The orange line shows what the bowl actually did." : msg + ".";
     render();
   }
