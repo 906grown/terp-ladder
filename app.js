@@ -1,6 +1,6 @@
 // Terp Ladder web app - UI. Created by TeejTimes and 906grown.
 import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
-  LEGACY_SERVICE, MAX_SESSION_S, STEEP_MAX_FPS, MAX_CLIMB_FPS, limitClimb, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
+  LEGACY_SERVICE, MAX_SESSION_S, MAX_CLIMB_FPS, limitClimb, maxReach, climbLoad, STEEP_LOAD, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
 const PLOT_MAX_F = BOOST_MAX_F;   // graph shows up to 640°F so boosted heat stays visible
 import { SimProxy } from "./sim.js";
 
@@ -12,9 +12,9 @@ const C = { bg: css("--bg"), card: css("--card"), hi: css("--hi"), plot: css("--
   fill: "#132237" };
 const T_MAX = MAX_SESSION_S, T_VIEW = 90;
 // Curve slope colors (°F per second): blue = the bowl follows smoothly, yellow = fast (the bowl may lag
-// or overshoot a little), red = near the fastest the Proxy can heat. Climbs past MAX_CLIMB_FPS aren't allowed.
-const FAST_FPS = 3, STEEP_FPS = STEEP_MAX_FPS;
-const slopeColor = (s) => s > STEEP_FPS ? C.steep : s > FAST_FPS ? C.fast : C.curve;
+// or overshoot a little), red = near the fastest the Proxy can heat there. Faster climbs aren't allowed.
+const FAST_FPS = 3;
+const segColor = (f0, f1, dt) => climbLoad(f0, f1, dt) > STEEP_LOAD ? C.steep : dt > 0 && (f1 - f0) / dt > FAST_FPS ? C.fast : C.curve;
 const store = {
   get(k, d) { try { const v = localStorage.getItem("hs." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem("hs." + k, JSON.stringify(v)); } catch (e) {} },
@@ -472,7 +472,7 @@ function drawGraph() {
   gx.lineWidth = 3; gx.lineCap = "round";
   for (let i = 1; i < pts.length; i++) {
     const [t0, f0] = pts[i - 1], [t1, f1] = pts[i];
-    gx.strokeStyle = t1 > t0 ? slopeColor((f1 - f0) / (t1 - t0)) : C.curve;
+    gx.strokeStyle = t1 > t0 ? segColor(f0, f1, t1 - t0) : C.curve;
     gx.beginPath(); gx.moveTo(tx(t0), fy(f0)); gx.lineTo(tx(t1), fy(f1)); gx.stroke();
   }
   gx.setLineDash([2, 4]); gx.lineWidth = 2; gx.strokeStyle = C.curve; gx.beginPath();
@@ -526,11 +526,16 @@ function setPoint(i, t, f, fine = false) {
   if (!r) return;   // that spot would need a climb faster than the heater can do; keep the point where it was
   pts[i] = [t, Math.max(r[0], Math.min(r[1], f))]; onCurveChange();
 }
-/** Temperatures allowed at [t, f] so neither neighbouring segment climbs faster than MAX_CLIMB_FPS. */
+/** Temperatures allowed at [t, f] so neither neighbouring segment climbs faster than the heater can. */
 function climbRange(prev, [t, f], next) {
   let lo = ABS_MIN_F, hi = ABS_MAX_F;
-  if (prev) hi = Math.min(hi, Math.floor(prev[1] + MAX_CLIMB_FPS * (t - prev[0])));
-  if (next) lo = Math.max(lo, Math.ceil(next[1] - MAX_CLIMB_FPS * (next[0] - t)));
+  if (prev) hi = Math.min(hi, Math.floor(maxReach(prev[1], t - prev[0])));
+  if (next) {
+    const dt = next[0] - t;
+    if (maxReach(hi, dt) < next[1]) return null;   // even the highest allowed spot can't reach the next point
+    let a = lo, b = hi;                               // lowest temperature that can still reach the next point
+    if (maxReach(a, dt) < next[1]) { while (b - a > 1) { const m = (a + b) >> 1; if (maxReach(m, dt) >= next[1]) b = m; else a = m; } lo = b; }
+  }
   return lo <= hi ? [lo, hi] : null;
 }
 function addPointAt(t, f) {
@@ -599,17 +604,20 @@ function vaporChip() {
 }
 function onCurveChange() {
   // curves loaded from older versions, files, links or the community can't climb faster than the heater
-  if (limitClimb(S.points)) toast(`Lowered part of this curve to the Proxy's top heating speed (${MAX_CLIMB_FPS}°F/s)`, "warn");
+  if (limitClimb(S.points)) toast("Lowered part of this curve to what the Proxy's heater can actually climb", "warn");
   $("btnDelete").disabled = S.running || isBuiltIn(S.curveName);
   const pts = S.points, i = S.sel;
   $("ptT").textContent = i !== null && pts[i] ? `${Math.round(pts[i][0])} s` : "–";
   $("ptF").textContent = i !== null && pts[i] ? `${Math.round(pts[i][1])}°F` : "–";
   $("ptHint").textContent = i === null ? "Tap a point on the graph to edit it." : `Point ${i + 1} of ${pts.length}${i === 0 ? " · the start point stays at 0 s" : ""}`;
-  let steepest = 0;
-  for (let k = 1; k < pts.length; k++) if (pts[k][0] > pts[k - 1][0]) steepest = Math.max(steepest, (pts[k][1] - pts[k - 1][1]) / (pts[k][0] - pts[k - 1][0]));
+  let steepest = 0, load = 0;
+  for (let k = 1; k < pts.length; k++) if (pts[k][0] > pts[k - 1][0]) {
+    steepest = Math.max(steepest, (pts[k][1] - pts[k - 1][1]) / (pts[k][0] - pts[k - 1][0]));
+    load = Math.max(load, climbLoad(pts[k - 1][1], pts[k][1], pts[k][0] - pts[k - 1][0]));
+  }
   $("chipRange").textContent = `${Math.round(pts[0][1])}° → ${Math.round(Math.max(...pts.map((p) => p[1])))}°F`;
   $("chipLen").textContent = `${Math.round(pts.at(-1)[0])} s`;
-  $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (steepest > STEEP_FPS ? " warn" : steepest > FAST_FPS ? " fast" : "");
+  $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (load > STEEP_LOAD ? " warn" : steepest > FAST_FPS ? " fast" : "");
   vaporChip();
   $("curveTitle").textContent = S.curveName || "Untitled curve";
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);

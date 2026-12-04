@@ -26,20 +26,35 @@ export const STATE_NAMES = { 3: "off", 4: "sleep", 5: "idle", 6: "temp select", 
 const STATE_ACTIVE = 8;
 
 export const ABS_MIN_F = 400, ABS_MAX_F = 620;   // range for curve points (same as the Puffco app)
-export const BOOST_MAX_F = 640;
-// Fastest a curve may climb (°F/s). Measured on a Proxy (12/3 session CSV): the bowl climbed ~24°F/s on
-// short jumps, so curves are capped a bit below that. Segments above STEEP_MAX_FPS show red ("near max").
-export const MAX_CLIMB_FPS = 20;
-export const STEEP_MAX_FPS = 15;
-/** Lower any point that climbs faster than MAX_CLIMB_FPS from the one before it (only ever lowers). */
+export const BOOST_MAX_F = 640;                   // hard cap with boosts added, like the Puffco
+// How fast the Proxy's heater can climb, measured from real session CSVs (12/3): about 20°F/s up to
+// ~480°F, slowing to about 10°F/s near 600°F (a 400->600 climb took ~13 s, not 10).
+export const MAX_CLIMB_FPS = 20;             // the fastest anywhere (low temperatures)
+export function climbRateAt(f) { return f <= 480 ? 20 : f >= 600 ? 10 : 20 - (f - 480) * 10 / 120; }
+/** Highest temperature the heater can reach starting from f0 within dt seconds. */
+export function maxReach(f0, dt) {
+  let f = f0;
+  for (let t = 0; t < dt - 1e-9; t += 0.05) { f += climbRateAt(f) * Math.min(0.05, dt - t); if (f >= ABS_MAX_F) return ABS_MAX_F; }
+  return f;
+}
+/** Seconds the heater needs to climb from f0 to f1. */
+export function climbTime(f0, f1) {
+  let s = 0;
+  for (let f = f0; f < f1 - 1e-9; f += 1) s += Math.min(1, f1 - f) / climbRateAt(f);
+  return s;
+}
+/** How hard a segment pushes the heater: 1 = as fast as it can climb there (0 for flat or falling). */
+export function climbLoad(f0, f1, dt) { return f1 > f0 ? (dt > 0 ? climbTime(f0, f1) / dt : Infinity) : 0; }
+export const STEEP_LOAD = 0.75;              // above this a segment shows red ("near heater max")
+/** Lower any point that climbs faster than the heater can (only ever lowers). */
 export function limitClimb(pts) {
   let changed = false;
   for (let i = 1; i < pts.length; i++) {
-    const cap = pts[i - 1][1] + MAX_CLIMB_FPS * Math.max(0, pts[i][0] - pts[i - 1][0]);
+    const cap = maxReach(pts[i - 1][1], Math.max(0, pts[i][0] - pts[i - 1][0]));
     if (pts[i][1] > cap + 1e-9) { pts[i] = [pts[i][0], Math.floor(cap)]; changed = true; }
   }
   return changed;
-}                   // hard cap with boosts added, like the Puffco
+}
 export const BOOST_AMOUNT_MAX_F = 36;
 export const BOOST_TIME_MIN_S = 5, BOOST_TIME_MAX_S = 60;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
@@ -159,7 +174,7 @@ export function validateCurve(curve) {
   const steep = [];
   for (let i = 1; i < pts.length; i++) {
     const [t0, v0] = pts[i - 1], [t1, v1] = pts[i];
-    if (t1 > t0 && (v1 - v0) / (t1 - t0) > STEEP_MAX_FPS) steep.push(`${t0}-${t1}s`);
+    if (climbLoad(v0, v1, t1 - t0) > STEEP_LOAD) steep.push(`${t0}-${t1}s`);
   }
   return { ...curve, units: "F", points: pts, steep };
 }
