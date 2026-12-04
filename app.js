@@ -839,20 +839,33 @@ function render() {
       const left = r.timeLeft(last.el - cs), warnS = +$("optWarn").value || 12;
       if (left <= warnS && !S.alertWarn) { S.alertWarn = true; beep(2); } else if (left > warnS + 2) S.alertWarn = false;
       $("count").textContent = `${Math.max(0, Math.round(left))} s left`; $("count").style.color = left <= warnS ? C.sel : C.text;
-      $("barT").firstChild.textContent = `${Math.max(0, Math.round(left))} s left`;
+      // smooth countdown between 1 s readings; the bar drains toward the left as time runs out
+      const leftNow = r.tCurve0 !== null ? r.timeLeft(performance.now() / 1000 - r.tCurve0) : left;
+      const total = r.endAt + r.extraTime, frac = total > 0 ? Math.max(0, Math.min(1, leftNow / total)) : 0;
+      $("barT").firstChild.textContent = `${Math.max(0, Math.ceil(leftNow))} s left`;
+      setBarFill(frac, leftNow <= warnS ? "low" : "run");
       S.liveRows = r.rows.filter((x) => x.el >= cs).map((x) => ({ t: x.el - cs, bowl: x.bowl, dev: x.dev }));
       S.nowT = last.el - cs;
-    } else { $("count").textContent = "preheating"; $("count").style.color = C.dim; $("barT").firstChild.textContent = "Preheating"; }
-    $("barS").textContent = `${last.bowl ?? "--"}° now · aiming ${last.sp}°`;
+      $("barS").textContent = `${last.bowl ?? "--"}° now · ${last.phase === "hold" ? "holding" : "following curve"}`;
+    } else {
+      // preheat progress: from where the bowl started to the point where the curve takes over
+      const b0 = r.rows.find((x) => x.bowl !== null)?.bowl, goal = r.curve.points[0][1] - r.startWindow;
+      const frac = b0 === undefined || last.bowl === null || goal <= b0 ? 0 : Math.max(0, Math.min(1, (last.bowl - b0) / (goal - b0)));
+      $("count").textContent = "preheating"; $("count").style.color = C.dim;
+      $("barT").firstChild.textContent = `Preheating ${Math.round(frac * 100)}%`;
+      $("barS").textContent = `${last.bowl ?? "--"}° now`;
+      setBarFill(frac, "pre");
+    }
     drawGraph();
   } else if (run) {
-    drawGauge(null, null, "STARTING", ""); $("count").textContent = ""; $("barT").firstChild.textContent = "Starting…"; $("barS").textContent = "";
+    drawGauge(null, null, "STARTING", ""); $("count").textContent = ""; $("barT").firstChild.textContent = "Starting…"; $("barS").textContent = ""; setBarFill(0, "pre");
   } else {
     drawGauge(con ? s.temp : null, null, con ? (STATE_NAMES[s.st] || "idle").toUpperCase() : "OFFLINE", "bowl temperature");
     $("count").textContent = "";
   }
   $("bar").classList.toggle("show", run);
 }
+function setBarFill(frac, kind) { const f = $("barFill"); f.style.width = `${(frac * 100).toFixed(1)}%`; f.className = kind; }
 setInterval(render, 250);
 
 function showNotice(msg) { const n = $("notice"); n.textContent = msg; n.classList.add("show"); }

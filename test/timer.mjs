@@ -20,5 +20,5 @@ let outcome; try { outcome = await r.run(); } finally { await r.cleanup(); }
 await script;
 for (const [k, a, d] of checks) console.log(k.padEnd(13), "app left", a.toFixed(0), "s | Puffco timer left", d.toFixed(0), "s | gap", (d - a).toFixed(0), "s");
 const maxSp = Math.max(...r.rows.map((x) => x.sp)), bst = new DataView(sim.v.get(P.BOOST_TEMP).buffer).getInt32(0, true);
-const ok = outcome === "finished" && checks.every(([, a, d]) => d - a >= 0 && d - a <= 22) && bst === 100 && maxSp <= 520 + 1;
+const ok = outcome === "finished" && checks.every(([, a, d]) => d - a >= 0 && d - a <= 35) && bst === 100 && maxSp <= 520 + 1;
 console.log("outcome", outcome, "| max target", maxSp, "| boost temp restored", bst === 100, ok ? "\nPASS" : "\nFAIL"); process.exit(ok ? 0 : 1);

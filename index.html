@@ -134,6 +134,10 @@
   #bar.show { display: flex; }
   body:has(#bar.show) .wrap { padding-bottom: 96px; }   /* keep the page clear of the bar */
   #bar .t { flex: 1.2; font-weight: 800; font-size: 17px; } #bar .t small { display: block; font-weight: 500; color: var(--dim); font-size: 12px; }
+  /* progress inside the status box: fills left→right while preheating, drains right→left during the session */
+  #bar .t { position: relative; isolation: isolate; overflow: hidden; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+  #barFill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: -1; border-radius: inherit; transition: width .3s linear, background-color .3s; }
+  #barFill.pre { background: rgba(255,140,60,.35); } #barFill.run { background: rgba(60,200,140,.30); } #barFill.low { background: rgba(255,90,90,.40); }
   #bar .btn { flex: 1; padding: 13px 8px; }
   #bar .btn { max-width: 220px; line-height: 1.1; } #bar .btn small { display: block; font-size: 11px; font-weight: 600; opacity: .8; margin-top: 2px; }
   @media (max-width: 600px) { #bar { flex-wrap: wrap; } #bar .t { flex-basis: 100%; display: flex; justify-content: space-between; align-items: baseline; }
@@ -303,7 +307,7 @@
 </div>
 
 <div id="bar">
-  <div class="t" id="barT">–<small id="barS"></small></div>
+  <div class="t" id="barT">–<small id="barS"></small><i id="barFill"></i></div>
   <button class="btn amber" id="barBoost">BOOST<small id="barBoostV"></small></button>
   <button class="btn blue" id="barExtend">EXTEND<small id="barExtendV"></small></button>
   <button class="btn ghost" id="barUnboost">UNDO</button>

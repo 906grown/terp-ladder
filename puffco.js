@@ -66,6 +66,7 @@ const TIME_MARGIN_S = 2;     // end a little before the Puffco's own 120 s limit
 const DEVICE_SLACK_S = 10;   // Puffco timer = curve + hold + this, so a lost link ends heating soon after
 const COMP_MAX_F = 80;       // most Puffco-held boost heat the app will subtract
 const DEVICE_KEEP_S = 5;     // stretch the Puffco timer when it would end less than this after the app
+const DEVICE_EARLY_S = 4;    // the Proxy's own timer can start a few seconds before it reports "heating" (12/4 CSV)
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
 export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
   points: [[0, 430], [45, 515], [90, 600]] };
@@ -551,7 +552,9 @@ export class Runner {
   /** Seconds (on the curve clock) until the Puffco's own timer runs out. */
   deviceEndTc() {
     if (this.tCurve0 === null) return null;
-    const start = this.deviceStartT ?? this.tCurve0;   // its timer starts when it reports "heating"
+    // its timer starts around when it reports "heating", but on the Proxy it was seen ending ~3 s
+    // before that estimate, so assume the earliest plausible start
+    const start = Math.min(this.deviceStartT ?? this.tCurve0, this.tCurve0) - DEVICE_EARLY_S;
     return (start - this.tCurve0) + this.sessionS + this.deviceAdded;
   }
   /** Stretch the Puffco's own timer with one of its boosts set to +1°F (the smallest it allows),
@@ -622,7 +625,10 @@ export class Runner {
     }
     // Safety: the Puffco's own timer only covers the curve + hold + a few seconds, so if Bluetooth drops
     // it shuts off soon after the planned end. EXTEND/BOOST stretch it only when needed (extendDeviceTimer).
-    const sessionS = Math.min(MAX_SESSION_S, Math.ceil(length + this.tail + DEVICE_SLACK_S));
+    // It also gets room for one EXTEND/BOOST up front: on the Proxy the +1°F boost trick that stretches
+    // the timer mid-session didn't always take (12/4 CSV: the session ended early after EXTEND).
+    const headroom = this.boostS ?? 15;
+    const sessionS = Math.min(MAX_SESSION_S, Math.ceil(length + this.tail + DEVICE_SLACK_S + headroom));
     this.sessionS = sessionS; this.deviceAdded = 0;
     this.endAt = length + this.tail;
 
