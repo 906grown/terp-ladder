@@ -255,7 +255,7 @@ setInterval(poll, 2000);
 // few climbs moved 0.5-2 s later so every climb fits what the Proxy's heater can actually do).
 const PRESET_GROUPS = {
   "Test 1": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step"],
-  "Test 2": ["The Terp Ladder", "The Monoterpene Soak", "The S-Curve Sommelier", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Sesquiterpene & Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
+  "Test 2": ["The Terp Ladder", "The Monoterpene Soak", "The S-Curve Sommelier", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
 };
 const PRESET_NOTES = {
   "The Terp Ladder": "Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds.",
@@ -265,7 +265,7 @@ const PRESET_NOTES = {
   "Two-Stage Flavor & Finish": "Splits the session into a low-temp tasting plateau and a high-temp extraction plateau.",
   "The Slow Burn Marathon": "Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second.",
   "The Exponential Kick": "Hangs in the low 400s for two-thirds of the session, then exponentially curves up.",
-  "Sesquiterpene & Cannabinoid Deep Dive": "Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation.",
+  "Cannabinoid Deep Dive": "Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation.",
   "Three-Step Staircase": "Simplified ladder with three generous 20-second plateaus for easy draw pacing.",
   "Quick Terp Tease": "Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish."
 };
@@ -287,12 +287,13 @@ const PRESETS = {
   "Two-Stage Flavor & Finish": [[0, 420], [30, 420], [38, 560], [65, 560]],
   "The Slow Burn Marathon": [[0, 400], [30, 450], [60, 500], [90, 550], [120, 600]],
   "The Exponential Kick": [[0, 400], [20, 405], [35, 420], [45, 455], [52, 515], [60, 600]],
-  "Sesquiterpene & Cannabinoid Deep Dive": [[0, 450], [20, 465], [45, 495], [65, 535], [85, 580]],
+  "Cannabinoid Deep Dive": [[0, 450], [20, 465], [45, 495], [65, 535], [85, 580]],
   "Three-Step Staircase": [[0, 415], [20, 415], [24, 490], [44, 490], [50.5, 585], [70, 585]],
   "Quick Terp Tease": [[0, 410], [15, 430], [24, 575], [40, 575]],
 };
-const PRESETS_VERSION = 6;
-const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb" };
+const PRESETS_VERSION = 7;
+const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb",
+  "Sesquiterpene & Cannabinoid Deep Dive": "Cannabinoid Deep Dive" };
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
 const RETIRED = {
   "Classic Step-Up": [[0, 450], [20, 450], [35, 530], [60, 530]],
@@ -323,7 +324,10 @@ function curves() {
     if (changed && store.get("presetsVersion", 0) >= PRESETS_VERSION) store.set("curves", c);
   }
   if (store.get("presetsVersion", 0) < PRESETS_VERSION) {
-    for (const [from, to] of Object.entries(RENAMED)) if (c[from] && !c[to]) { c[to] = c[from]; delete c[from]; }
+    for (const [from, to] of Object.entries(RENAMED)) {
+      if (c[from] && !c[to]) { c[to] = c[from]; delete c[from]; }
+      else if (c[from] && sameCurve(c[from], c[to])) delete c[from];   // old copy of a renamed built-in
+    }
     for (const [name, points] of Object.entries(RETIRED))
       if (c[name] && JSON.stringify(c[name].points) === JSON.stringify(points)) delete c[name];
     for (const [name, points] of Object.entries(PRESETS)) if (!c[name]) c[name] = { points, vapor: "keep" };
@@ -340,7 +344,35 @@ function refreshCurveSel(select) {
     (mine.length ? `<optgroup label="My curves">${mine.map(opt).join("")}</optgroup>` : "") +
     Object.entries(PRESET_GROUPS).map(([g, names]) => `<optgroup label="${escapeHtml(g)}">${names.filter((n) => c[n]).map(opt).join("")}</optgroup>`).join("");
   sel.value = select ?? S.curveName ?? "";
+  buildCurveMenu(mine, c);
 }
+// Curve picker with collapsible folders (a plain <select> can't fold its groups). It drives the hidden
+// #curveSel so everything else keeps working the same way.
+function buildCurveMenu(mine, c) {
+  const open = store.get("folders", { "My curves": true }), cur = $("curveSel").value;
+  const groups = [["My curves", mine], ...Object.entries(PRESET_GROUPS).map(([g, names]) => [g, names.filter((n) => c[n])])];
+  $("curveMenu").innerHTML = groups.filter(([, names]) => names.length).map(([g, names]) =>
+    `<details data-g="${escapeHtml(g)}"${open[g] || names.includes(cur) ? " open" : ""}><summary>${escapeHtml(g)} (${names.length})</summary>` +
+    names.map((n) => `<button type="button" class="item${n === cur ? " on" : ""}" data-n="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("") + "</details>").join("");
+  $("curvePickName").textContent = cur || "(unsaved curve)";
+}
+function closeCurveMenu() { $("curveMenu").hidden = true; $("curvePick").setAttribute("aria-expanded", "false"); }
+$("curvePick").onclick = (e) => {
+  e.stopPropagation();
+  if (!$("curveMenu").hidden) return closeCurveMenu();
+  refreshCurveSel(); $("curveMenu").hidden = false; $("curvePick").setAttribute("aria-expanded", "true");
+};
+$("curveMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest(".item"); if (!b) return;
+  $("curveSel").value = b.dataset.n; $("curveSel").dispatchEvent(new Event("change")); closeCurveMenu();
+});
+$("curveMenu").addEventListener("toggle", (e) => {
+  const d = e.target; if (!d.dataset || !d.dataset.g) return;
+  const open = store.get("folders", { "My curves": true }); open[d.dataset.g] = d.open; store.set("folders", open);
+}, true);
+document.addEventListener("click", () => { if (!$("curveMenu").hidden) closeCurveMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("curveMenu").hidden) closeCurveMenu(); });
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
 function loadCurve(name) {
   const c = curves()[name];
@@ -648,6 +680,7 @@ function onCurveChange() {
   $("chipSteep").textContent = `max ${steepest.toFixed(1)}°/s`; $("chipSteep").className = "chip" + (load > STEEP_LOAD ? " warn" : steepest > FAST_FPS ? " fast" : "");
   vaporChip();
   $("curveTitle").textContent = S.curveName || "Untitled curve";
+  $("curvePickName").textContent = S.curveName || "(unsaved curve)";
   const note = S.curveName && PRESET_NOTES[S.curveName];
   $("curveNote").textContent = note || ""; $("curveNote").hidden = !note;
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
@@ -784,7 +817,7 @@ function render() {
   $("barExtend").disabled = !(canBoost && S.runner.roomTime() > 0);
   $("btnUnboost").disabled = $("barUnboost").disabled = !(canBoost && S.runner.boosts.length);
   $("btnStop").disabled = $("barStop").disabled = !run;
-  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "optSlot", "optTail", "optWarn", "optBoost", "optBoostTime"]) $(id).disabled = run;
+  for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "curvePick", "optSlot", "optTail", "optWarn", "optBoost", "optBoostTime"]) $(id).disabled = run;
   $("btnDelete").disabled = run || isBuiltIn(S.curveName);
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;

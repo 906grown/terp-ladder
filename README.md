@@ -36,7 +36,7 @@ A terpene-focused set. A few steep climbs arrive 0.5–2 s later than first draw
 | Two-Stage Flavor & Finish | 420 → 560°F | 65 s | Splits the session into a low-temp tasting plateau and a high-temp extraction plateau. |
 | The Slow Burn Marathon | 400 → 600°F | 120 s | Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second. |
 | The Exponential Kick | 400 → 600°F | 60 s | Hangs in the low 400s for two-thirds of the session, then exponentially curves up. |
-| Sesquiterpene & Cannabinoid Deep Dive | 450 → 580°F | 85 s | Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation. |
+| Cannabinoid Deep Dive | 450 → 580°F | 85 s | Focuses on spicier terpenes (Caryophyllene, Humulene) and full cannabinoid activation. |
 | Three-Step Staircase | 415 → 585°F | 70 s | Simplified ladder with three generous 20-second plateaus for easy draw pacing. |
 | Quick Terp Tease | 410 → 575°F | 40 s | Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish. |
 
