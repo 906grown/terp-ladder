@@ -39,6 +39,7 @@ const BOOST_DETECT_F = 6;    // device target this far above what we sent = a bo
 const BOOST_SETTLE_S = 10;   // no boost detection this long after the curve starts
 const TIME_MARGIN_S = 2;     // end a little before the Puffco's own 120 s limit
 const DEVICE_SLACK_S = 10;   // Puffco timer = curve + hold + this, so a lost link ends heating soon after
+const COMP_MAX_F = 80;       // most Puffco-held boost heat the app will subtract
 const DEVICE_KEEP_S = 5;     // stretch the Puffco timer when it would end less than this after the app
 export const VAPOR_LEVELS = { smooth: 0.0, bold: 0.5, intense: 1.0, extreme: 1.5 };
 export const DEFAULT_CURVE = { name: "Full-Spectrum Marathon", units: "F", vapor: "keep",
@@ -300,6 +301,9 @@ export class Runner {
     this.forceWriteUntil = 0;
     this.boosts = [];   // each boost: { temp, time } so the last one can be undone
     this.appBoostAt = -1e9; this.devBias = null; this.onBoost = null; this.prevDev = null; this.lastDetect = -1e9; this._boostDeltaF = null; this._boostSecs = null; this.curveSp = null;
+    // The Proxy keeps its own boosts on top of whatever target we send. comp is how much of that we
+    // subtract so the bowl follows curve + the app's boosts only (never negative: it only ever removes heat).
+    this.baseBias = null; this.comp = 0; this.nativeBoosted = false; this.lastWritten = null;
     this.tCurve0 = null; this.deviceStartT = null; this.sessionS = MAX_SESSION_S; this.deviceAdded = 0;
     this.timerExtendBroken = false; this.extendFails = 0;
     this.backup = new Map();
@@ -535,6 +539,7 @@ export class Runner {
     if (ok) {
       if (!this.backup.has("bst_temp")) { /* original already read in applyBoostAmount when available */ }
       ok = await this.p.write(P.MODE, new Uint8Array([MODE_BOOST]));
+      if (ok) this.markNativeBoost(0);
     }
     this.forceWriteUntil = now() + 4; this.appBoostAt = now();
     // back to the session's boost settings so a double-click on the Puffco still does the normal boost
@@ -549,6 +554,14 @@ export class Runner {
 
   /** kind "boost": hotter + longer. kind "extend": longer only, same temperature.
    *  The app sets the temperature itself; the Puffco's timer is stretched separately (see run()). */
+  /** A Puffco boost happened (its own button, or one the app sent). From now on the Puffco holds extra
+   *  heat we don't send, so start subtracting it. `expectF` is how much it probably added, so the very
+   *  next write already accounts for it; the measured gap corrects it a second later. */
+  markNativeBoost(expectF, adjust = true) {
+    if (!this.nativeBoosted && this.baseBias === null && this.devBias !== null) this.baseBias = this.devBias;
+    this.nativeBoosted = true;
+    if (adjust && expectF > 0) this.comp = Math.min(COMP_MAX_F, this.comp + expectF);
+  }
   /** Seconds that can still be added before the 120 s limit (from the start of the curve). */
   roomTime() { return this.endAt === null ? 0 : Math.max(0, MAX_SESSION_S - TIME_MARGIN_S - (this.endAt + this.extraTime)); }
   /** Degrees that can still be added before the 640°F cap. */
@@ -562,6 +575,7 @@ export class Runner {
     const steer = this.method && this.method !== "boost" && !this.boostReady;
     // Only fall back to the Puffco's own boost when the app can't set the temperature itself.
     const ok = steer ? true : add > 0 ? await this.p.write(P.MODE, new Uint8Array([MODE_BOOST])) : true;
+    if (!steer && add > 0 && ok) this.markNativeBoost(0, false);
     if (!steer && add > 0 && ok) this.deviceAdded += await this.boostSecs();
     this.forceWriteUntil = now() + 4;
     this.extraTime += secs; this.extraTemp += add;
@@ -696,23 +710,38 @@ export class Runner {
             this.lastDetect = t;
             const add = Math.max(0, Math.min(bd, this.roomTemp()));
             this.forceWriteUntil = now() + 3;   // pull the Puffco's own boosted target back to ours
+            this.markNativeBoost(bd);   // the Puffco now holds +bd of its own; take it back out of what we send
             this.extraTemp += add;
             sp = Math.min(BOOST_MAX_F, sp + add);
             { const full = await this.boostSecs(), secs = Math.min(full, this.roomTime()); this.deviceAdded += full; this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
             this.onBoost && this.onBoost();
           }
         }
-        if (this.method && (this.method === "boost" || this.boostReady || lastSent === null || Math.abs(sp - lastSent) >= 1 || t < this.forceWriteUntil)) {
-          if (await this.setTarget(Math.round(sp))) lastSent = sp;
+        const steerable = this.method && this.method !== "boost" && !this.boostReady;
+        const w = Math.round(steerable ? Math.max(ABS_MIN_F - 50, sp - this.comp) : sp);
+        if (this.method && (!steerable || lastSent === null || this.lastWritten === null || Math.abs(w - this.lastWritten) >= 1 || t < this.forceWriteUntil)) {
+          if (await this.setTarget(w)) { lastSent = sp; this.lastWritten = w; }
         }
       }
       this.lastSp = sp;
       const devT = await this.deviceTargetF();
       // how far the device target normally sits from what we send (so only real jumps count as boosts)
-      if (tCurve0 !== null && devT !== null && lastSent !== null) this.devBias = this.devBias === null ? devT - lastSent : this.devBias * 0.7 + (devT - lastSent) * 0.3;
+      if (tCurve0 !== null && devT !== null && this.lastWritten !== null) {
+        const D = devT - this.lastWritten;   // how far above what we sent the Puffco is aiming right now
+        this.devBias = this.devBias === null ? D : this.devBias * 0.7 + D * 0.3;
+        // its normal gap (the Proxy reports a bit above where the bowl settles), learned before any Puffco boost
+        if (!this.nativeBoosted && t - tCurve0 > BOOST_SETTLE_S - 2) this.baseBias = this.baseBias === null ? D : this.baseBias * 0.7 + D * 0.3;
+        if (this.nativeBoosted && this.baseBias !== null && this.method && this.method !== "boost" && !this.boostReady) {
+          const want = Math.max(0, Math.min(COMP_MAX_F, D - this.baseBias));
+          if (Math.abs(want - this.comp) >= 3) {
+            this.log(`  the Puffco is holding +${Math.round(want)}°F of its own boost; taking it back out of what we send`);
+            this.comp = Math.round(want); this.forceWriteUntil = now() + 2;
+          }
+        }
+      }
       if (tCurve0 !== null) this.prevDev = devT;
       const el = t - tStart;
-      this.rows.push({ el: Math.round(el * 10) / 10, phase, sp: Math.round(sp), dev: devT === null ? null : Math.round(devT),
+      this.rows.push({ el: Math.round(el * 10) / 10, phase, sp: Math.round(sp), sent: this.lastWritten, dev: devT === null ? null : Math.round(devT),
         bowl: liveF === null ? null : Math.round(liveF), st });
       await this._nap(Math.max(100, (this.interval - (now() - t)) * 1000));
     }

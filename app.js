@@ -704,7 +704,7 @@ function countSession() {
 }
 function downloadCsv() {
   const rows = S.lastRows || [];
-  const csv = "seconds,phase,curve_F,device_target_F,bowl_F,state\n" + rows.map((r) => [r.el, r.phase, r.sp, r.dev ?? "", r.bowl ?? "", r.st ?? ""].join(",")).join("\n");
+  const csv = "seconds,phase,curve_F,sent_F,device_target_F,bowl_F,state\n" + rows.map((r) => [r.el, r.phase, r.sp, r.sent ?? "", r.dev ?? "", r.bowl ?? "", r.st ?? ""].join(",")).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   a.download = `terp-ladder-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`; a.click();
 }

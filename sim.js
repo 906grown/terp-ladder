@@ -7,7 +7,10 @@ const u32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint
 const rdI = (b) => new DataView(b.buffer, b.byteOffset, 4).getInt32(0, true);
 
 export class SimProxy {
-  constructor({ followCycle = true, ticksPerSec = 200, speed = 1, overshootF = 0, overshootDelayS = 0 } = {}) {
+  constructor({ followCycle = true, ticksPerSec = 200, speed = 1, overshootF = 0, overshootDelayS = 0, proxyBoost = false, reportOffsetF = 0 } = {}) {
+    // proxyBoost: like the real Proxy, a Puffco boost stays on top of whatever target the app sends.
+    // reportOffsetF: the real Proxy reports its target this much above where the bowl settles.
+    this.proxyBoost = proxyBoost; this.reportOffsetC = reportOffsetF * 5 / 9; this.boostOffC = 0;
     this.overshootF = overshootF; this.overshootDelayS = overshootDelayS;   // like the real Proxy: target reads high right as heating starts, then settles
     this.followCycle = followCycle; this.tps = ticksPerSec; this.speed = speed;
     this.t0 = performance.now(); this.connected = true; this.cb = null;
@@ -33,7 +36,7 @@ export class SimProxy {
   disconnect() { this.connected = false; }
   targetC() {
     if (this.baseC === null) return null;
-    return this.baseC + this.boosts * rdI(this.v.get(P.BOOST_TEMP)) / 10;
+    return this.baseC + this.boostOffC + this.boosts * rdI(this.v.get(P.BOOST_TEMP)) / 10;
   }
   overshootC() {
     if (!this.overshootF || this.readyAt === undefined) return 0;
@@ -53,7 +56,7 @@ export class SimProxy {
     }
     if (st === 8 && this.readyAt === undefined) this.readyAt = this.secs();
   }
-  _end() { this.v.set(P.STATE, new Uint8Array([5])); this.baseC = null; this.boosts = 0; this.boostTicks = 0; this.started = null; this.readyAt = undefined; }
+  _end() { this.v.set(P.STATE, new Uint8Array([5])); this.baseC = null; this.boosts = 0; this.boostTicks = 0; this.boostOffC = 0; this.started = null; this.readyAt = undefined; }
   async write(pkt) {
     if (!this.connected) throw new Error("disconnected");
     const seq = pkt[0] | (pkt[1] << 8), op = pkt[2], body = pkt.slice(3);
@@ -65,7 +68,7 @@ export class SimProxy {
       const path = new TextDecoder().decode(body.slice(4));
       if (path === P.CLOCK) data = u32(Math.floor(this.secs() * this.tps));
       else if (path === P.LIVE_TEMP) data = i32(this.bowlC * 10);
-      else if (path === P.TCMD || path === P.TARGET) { const t = this.targetC(); if (t === null) status = 1; else data = i32((t + this.overshootC()) * 10); }
+      else if (path === P.TCMD || path === P.TARGET) { const t = this.targetC(); if (t === null) status = 1; else data = i32((t + this.overshootC() + this.reportOffsetC) * 10); }
       else if (this.v.has(path)) data = this.v.get(path);
       else status = 1;
     } else if (op === 0x11) {
@@ -76,7 +79,7 @@ export class SimProxy {
         if (val[0] === 7) { this.v.set(P.STATE, new Uint8Array([7])); this.started = this.secs();
           this.baseC = rdI(this.v.get(P.slotTemp(this.v.get(P.ACTIVE_SLOT)[0]))) / 10; this.boosts = 0; }
         else if (val[0] === 8) this._end();
-        else if (val[0] === 9 && this.baseC !== null) { this.baseC += rdI(this.v.get(P.BOOST_TEMP)) / 10; this.boostTicks = (this.boostTicks || 0) + rdI(this.v.get(P.BOOST_TIME)); }
+        else if (val[0] === 9 && this.baseC !== null) { if (this.proxyBoost) this.boostOffC += rdI(this.v.get(P.BOOST_TEMP)) / 10; else this.baseC += rdI(this.v.get(P.BOOST_TEMP)) / 10; this.boostTicks = (this.boostTicks || 0) + rdI(this.v.get(P.BOOST_TIME)); }
       }
       if (path === P.CYCLE_TEMP && this.baseC !== null) {
         if (this.followCycle) this.baseC = rdI(val) / 10; else status = 2;
