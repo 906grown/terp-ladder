@@ -662,7 +662,7 @@ async function start() {
   const vap = S.vapor === "keep" ? "" : ` in ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} mode`;
   const ok = await dialog(S.demo ? "Start demo session?" : "Start heating?",
     `Preheat to ${curve.points[0][1]}°F, follow the curve to ${peak}°F over ${len} s, then hold ${tail} s${vap}.` +
-    (curve.steep.length ? "\n\nSome parts climb faster than the Proxy can heat (red on the graph), so the bowl will fall behind there." : "") +
+    (curve.steep.length ? "\n\nSome parts climb near the Proxy's top heating speed (red on the graph), so the bowl may lag a little there." : "") +
     (S.demo ? "" : "\n\nGlass on and carb cap ready?"), { ok: "Start" });
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
