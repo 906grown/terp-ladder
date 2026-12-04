@@ -31,7 +31,7 @@ A terpene-focused set. A few steep climbs arrive 0.5–2 s later than first draw
 |---|---|---|---|
 | The Terp Ladder | 400 → 600°F | 90 s | Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds. |
 | The Monoterpene Soak | 400 → 560°F | 75 s | Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing. |
-| The S-Curve Sommelier | 400 → 600°F | 80 s | Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly. |
+| The S-Curve | 400 → 600°F | 80 s | Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly. |
 | Cold-Start Rocket | 400 → 600°F | 45 s | Mirrors a traditional torch cold-start: low puddle melt then max-speed climb to clouds. |
 | Two-Stage Flavor & Finish | 420 → 560°F | 65 s | Splits the session into a low-temp tasting plateau and a high-temp extraction plateau. |
 | The Slow Burn Marathon | 400 → 600°F | 120 s | Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second. |

@@ -255,12 +255,12 @@ setInterval(poll, 2000);
 // few climbs moved 0.5-2 s later so every climb fits what the Proxy's heater can actually do).
 const PRESET_GROUPS = {
   "Test 1": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step"],
-  "Test 2": ["The Terp Ladder", "The Monoterpene Soak", "The S-Curve Sommelier", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
+  "Test 2": ["The Terp Ladder", "The Monoterpene Soak", "The S-Curve", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
 };
 const PRESET_NOTES = {
   "The Terp Ladder": "Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds.",
   "The Monoterpene Soak": "Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing.",
-  "The S-Curve Sommelier": "Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly.",
+  "The S-Curve": "Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly.",
   "Cold-Start Rocket": "Mirrors a traditional torch cold-start: low puddle melt then max-speed climb to clouds.",
   "Two-Stage Flavor & Finish": "Splits the session into a low-temp tasting plateau and a high-temp extraction plateau.",
   "The Slow Burn Marathon": "Uses the full 2-minute limit with a linear, steady climb of ~1.6F per second.",
@@ -282,7 +282,7 @@ const PRESETS = {
   "Stair Step": [[0, 450], [8, 450], [22, 490], [29, 490], [43, 530], [50, 530], [62, 565], [70, 565], [82, 600], [90, 600]],
   "The Terp Ladder": [[0, 400], [6, 400], [7.5, 425], [18, 425], [19.5, 450], [30, 450], [31.5, 475], [42, 475], [43.5, 500], [54, 500], [55.5, 525], [66, 525], [68, 550], [78, 550], [82.5, 600], [90, 600]],
   "The Monoterpene Soak": [[0, 400], [30, 415], [45, 435], [55, 520], [75, 560]],
-  "The S-Curve Sommelier": [[0, 400], [15, 410], [25, 435], [35, 480], [45, 535], [55, 575], [65, 595], [80, 600]],
+  "The S-Curve": [[0, 400], [15, 410], [25, 435], [35, 480], [45, 535], [55, 575], [65, 595], [80, 600]],
   "Cold-Start Rocket": [[0, 400], [12, 410], [24, 600], [45, 600]],
   "Two-Stage Flavor & Finish": [[0, 420], [30, 420], [38, 560], [65, 560]],
   "The Slow Burn Marathon": [[0, 400], [30, 450], [60, 500], [90, 550], [120, 600]],
@@ -291,9 +291,9 @@ const PRESETS = {
   "Three-Step Staircase": [[0, 415], [20, 415], [24, 490], [44, 490], [50.5, 585], [70, 585]],
   "Quick Terp Tease": [[0, 410], [15, 430], [24, 575], [40, 575]],
 };
-const PRESETS_VERSION = 7;
+const PRESETS_VERSION = 8;
 const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb",
-  "Sesquiterpene & Cannabinoid Deep Dive": "Cannabinoid Deep Dive" };
+  "Sesquiterpene & Cannabinoid Deep Dive": "Cannabinoid Deep Dive", "The S-Curve Sommelier": "The S-Curve" };
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
 const RETIRED = {
   "Classic Step-Up": [[0, 450], [20, 450], [35, 530], [60, 530]],
