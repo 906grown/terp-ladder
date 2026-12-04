@@ -356,14 +356,19 @@ function buildCurveMenu(mine, c) {
     names.map((n) => `<button type="button" class="item${n === cur ? " on" : ""}" data-n="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("") + "</details>").join("");
   $("curvePickName").textContent = cur || "(unsaved curve)";
 }
-function closeCurveMenu() { $("curveMenu").hidden = true; $("curvePick").setAttribute("aria-expanded", "false"); }
-$("curvePick").onclick = (e) => {
-  e.stopPropagation();
-  if (!$("curveMenu").hidden) return closeCurveMenu();
-  refreshCurveSel(); $("curveMenu").hidden = false; $("curvePick").setAttribute("aria-expanded", "true");
-};
+// The picker opens as a pop-up in the middle of the screen, wherever you are on the page.
+function closeCurveMenu() { if ($("pickDlg").open) $("pickDlg").close(); $("curvePick").setAttribute("aria-expanded", "false"); }
+function openCurveMenu() {
+  if (S.running) return;
+  refreshCurveSel(); $("pickDlg").showModal(); $("curvePick").setAttribute("aria-expanded", "true");
+  const on = $("curveMenu").querySelector(".item.on"); if (on) on.scrollIntoView({ block: "center" });
+}
+$("curvePick").onclick = openCurveMenu;
+$("curveTitle").onclick = openCurveMenu;   // tap the curve name above the graph to switch curves
+$("pickClose").onclick = closeCurveMenu;
+$("pickDlg").addEventListener("click", (e) => { if (e.target === $("pickDlg")) closeCurveMenu(); });   // tap outside the box
+$("pickDlg").addEventListener("close", () => $("curvePick").setAttribute("aria-expanded", "false"));
 $("curveMenu").addEventListener("click", (e) => {
-  e.stopPropagation();
   const b = e.target.closest(".item"); if (!b) return;
   $("curveSel").value = b.dataset.n; $("curveSel").dispatchEvent(new Event("change")); closeCurveMenu();
 });
@@ -371,8 +376,6 @@ $("curveMenu").addEventListener("toggle", (e) => {
   const d = e.target; if (!d.dataset || !d.dataset.g) return;
   const open = store.get("folders", { "My curves": true }); open[d.dataset.g] = d.open; store.set("folders", open);
 }, true);
-document.addEventListener("click", () => { if (!$("curveMenu").hidden) closeCurveMenu(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("curveMenu").hidden) closeCurveMenu(); });
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
 function loadCurve(name) {
   const c = curves()[name];
