@@ -1,6 +1,6 @@
 // Terp Ladder web app - UI. Created by TeejTimes and 906grown.
 import { Puffco, Runner, WebBluetoothTransport, validateCurve, setpointAt, DEFAULT_CURVE, LORAX_SERVICE,
-  LEGACY_SERVICE, MAX_SESSION_S, STEEP_MAX_FPS, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
+  LEGACY_SERVICE, MAX_SESSION_S, STEEP_MAX_FPS, MAX_CLIMB_FPS, limitClimb, ABS_MIN_F, ABS_MAX_F, BOOST_MAX_F, STATE_NAMES, cToF, P, detectVaporEnc, vaporName } from "./puffco.js";
 const PLOT_MAX_F = BOOST_MAX_F;   // graph shows up to 640°F so boosted heat stays visible
 import { SimProxy } from "./sim.js";
 
@@ -12,7 +12,7 @@ const C = { bg: css("--bg"), card: css("--card"), hi: css("--hi"), plot: css("--
   fill: "#132237" };
 const T_MAX = MAX_SESSION_S, T_VIEW = 90;
 // Curve slope colors (°F per second): blue = the bowl follows smoothly, yellow = fast (the bowl may lag
-// or overshoot a little), red = near the fastest the Proxy can heat (the bowl will fall behind).
+// or overshoot a little), red = near the fastest the Proxy can heat. Climbs past MAX_CLIMB_FPS aren't allowed.
 const FAST_FPS = 3, STEEP_FPS = STEEP_MAX_FPS;
 const slopeColor = (s) => s > STEEP_FPS ? C.steep : s > FAST_FPS ? C.fast : C.curve;
 const store = {
@@ -522,12 +522,24 @@ function setPoint(i, t, f, fine = false) {
   f = Math.max(ABS_MIN_F, Math.min(ABS_MAX_F, Math.round(f / stepF) * stepF));
   if (i === 0) t = 0;
   else { const lo = pts[i - 1][0] + 1, hi = i + 1 < pts.length ? pts[i + 1][0] - 1 : T_MAX; t = Math.max(lo, Math.min(hi, Math.round(t))); }
-  pts[i] = [t, f]; onCurveChange();
+  const r = climbRange(pts[i - 1], [t, f], pts[i + 1]);
+  if (!r) return;   // that spot would need a climb faster than the heater can do; keep the point where it was
+  pts[i] = [t, Math.max(r[0], Math.min(r[1], f))]; onCurveChange();
+}
+/** Temperatures allowed at [t, f] so neither neighbouring segment climbs faster than MAX_CLIMB_FPS. */
+function climbRange(prev, [t, f], next) {
+  let lo = ABS_MIN_F, hi = ABS_MAX_F;
+  if (prev) hi = Math.min(hi, Math.floor(prev[1] + MAX_CLIMB_FPS * (t - prev[0])));
+  if (next) lo = Math.max(lo, Math.ceil(next[1] - MAX_CLIMB_FPS * (next[0] - t)));
+  return lo <= hi ? [lo, hi] : null;
 }
 function addPointAt(t, f) {
   t = Math.round(t);
   if (t <= 0 || t > T_MAX || S.points.some((p) => Math.abs(p[0] - t) < 1)) return false;
   f = Math.max(ABS_MIN_F, Math.min(ABS_MAX_F, Math.round(f / 5) * 5));
+  const k = S.points.findIndex((p) => p[0] > t), r = climbRange(S.points[(k < 0 ? S.points.length : k) - 1], [t, f], k < 0 ? null : S.points[k]);
+  if (!r) return false;
+  f = Math.max(r[0], Math.min(r[1], f));
   S.points.push([t, f]); S.points.sort((a, b) => a[0] - b[0]);
   S.sel = S.points.findIndex((p) => p[0] === t); onCurveChange(); return true;
 }
@@ -586,6 +598,8 @@ function vaporChip() {
   if ($("chipVapor").textContent !== t) $("chipVapor").textContent = t;
 }
 function onCurveChange() {
+  // curves loaded from older versions, files, links or the community can't climb faster than the heater
+  if (limitClimb(S.points)) toast(`Lowered part of this curve to the Proxy's top heating speed (${MAX_CLIMB_FPS}°F/s)`, "warn");
   $("btnDelete").disabled = S.running || isBuiltIn(S.curveName);
   const pts = S.points, i = S.sel;
   $("ptT").textContent = i !== null && pts[i] ? `${Math.round(pts[i][0])} s` : "–";

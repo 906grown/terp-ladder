@@ -27,9 +27,19 @@ const STATE_ACTIVE = 8;
 
 export const ABS_MIN_F = 400, ABS_MAX_F = 620;   // range for curve points (same as the Puffco app)
 export const BOOST_MAX_F = 640;
-// About the fastest the Proxy's heater can climb in a sustained ramp (°F/s). Short jumps (like a boost)
-// can briefly go faster. Estimate from session graphs; tune with real session CSVs.
-export const STEEP_MAX_FPS = 10;                   // hard cap with boosts added, like the Puffco
+// Fastest a curve may climb (°F/s). Measured on a Proxy (12/3 session CSV): the bowl climbed ~24°F/s on
+// short jumps, so curves are capped a bit below that. Segments above STEEP_MAX_FPS show red ("near max").
+export const MAX_CLIMB_FPS = 20;
+export const STEEP_MAX_FPS = 15;
+/** Lower any point that climbs faster than MAX_CLIMB_FPS from the one before it (only ever lowers). */
+export function limitClimb(pts) {
+  let changed = false;
+  for (let i = 1; i < pts.length; i++) {
+    const cap = pts[i - 1][1] + MAX_CLIMB_FPS * Math.max(0, pts[i][0] - pts[i - 1][0]);
+    if (pts[i][1] > cap + 1e-9) { pts[i] = [pts[i][0], Math.floor(cap)]; changed = true; }
+  }
+  return changed;
+}                   // hard cap with boosts added, like the Puffco
 export const BOOST_AMOUNT_MAX_F = 36;
 export const BOOST_TIME_MIN_S = 5, BOOST_TIME_MAX_S = 60;
 export const MAX_SESSION_S = 120;          // the Proxy ends sessions early if its timer is set above this
@@ -145,6 +155,7 @@ export function validateCurve(curve) {
     if (v < ABS_MIN_F || v > ABS_MAX_F) throw new Error(`Point ${Math.round(v)}°F is outside the safe range ${ABS_MIN_F}-${ABS_MAX_F}°F.`);
   }
   if (pts[pts.length - 1][0] > MAX_SESSION_S) throw new Error(`Curve is ${pts[pts.length - 1][0]}s long; the Puffco allows at most ${MAX_SESSION_S}s.`);
+  limitClimb(pts);   // never climb faster than the heater can
   const steep = [];
   for (let i = 1; i < pts.length; i++) {
     const [t0, v0] = pts[i - 1], [t1, v1] = pts[i];
