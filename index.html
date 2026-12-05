@@ -175,7 +175,7 @@
     <div class="titles"><h1>Terp Ladder</h1><div class="sub" id="sub">by TeejTimes &amp; 906grown</div><div class="sub testers" id="testers" hidden></div></div>
     <div class="connbox">
       <div class="pill"><span class="dot" id="dot"></span><span id="conn">Offline</span><span class="batt" id="batt" hidden><i></i><em id="battTxt"></em></span></div>
-      <button class="btn blue mini" id="btnConnect">Connect</button>
+      <button class="btn green mini" id="btnConnect">Connect</button>
       <button class="btn red mini" id="btnDisconnect" hidden>Disconnect</button>
     </div>
   </header>
@@ -186,9 +186,6 @@
     <div class="left">
     <!-- graph -->
     <section class="card">
-      <div class="picker" style="margin-bottom:8px">
-        <button type="button" id="curvePick" aria-haspopup="true" aria-expanded="false"><span id="curvePickName">(unsaved curve)</span><span aria-hidden="true">▾</span></button>
-      </div>
       <div class="graph-head">
         <span class="chip" id="chipRange"></span><span class="chip" id="chipLen"></span><span class="chip" id="chipSteep"></span>
         <span id="curveTitle" hidden></span><span id="chipVapor" hidden></span>
@@ -200,6 +197,9 @@
         <span style="--c: var(--now)">now</span><span style="--c: var(--fast)">fast</span><span style="--c: var(--steep)">near heater max</span>
       </div>
       <div class="small" style="margin-top:6px">Drag points to edit · double-tap empty space to add · long-press a point to delete</div>
+      <div class="picker" style="margin-top:10px">
+        <button type="button" id="curvePick" aria-haspopup="true" aria-expanded="false"><span id="curvePickName">(unsaved curve)</span><span aria-hidden="true">▾</span></button>
+      </div>
     </section>
 
     </div>
