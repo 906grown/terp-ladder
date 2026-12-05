@@ -1044,7 +1044,7 @@ $("subStrain").addEventListener("input", () => { if (!$("subYes").disabled) $("s
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----
 const FEEDBACK_URL = "https://formspree.io/f/xwlojwpz";
 // Formspree's free plan takes 50 messages a month. When it's full, say so plainly (only shown then).
-const OVERLOAD_MSG = "Inbox overload! We've hit this month's message limit, so this one couldn't be sent. Please try again next month.";
+const OVERLOAD_MSG = "Inbox Overload! Our inboxes are overflowing at the moment, so this message couldn't be sent. We're working to resolve this as fast as possible.";
 async function sendForm(data) {
   const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
   if (r.ok) return;
