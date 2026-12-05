@@ -690,6 +690,7 @@ function vaporChip() {
   if ($("chipVapor").textContent !== t) $("chipVapor").textContent = t;
 }
 function onCurveChange() {
+  if (typeof renderSubmit === "function" && $("submitHint")) try { renderSubmit(); } catch (e) {}
   // curves loaded from older versions, files, links or the community can't climb faster than the heater
   if (limitClimb(S.points)) toast("Lowered part of this curve to what the Proxy's heater can actually climb", "warn");
   $("btnDelete").disabled = S.running || isBuiltIn(S.curveName);
@@ -765,6 +766,7 @@ async function start() {
   if (!ok) return;
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
   S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value, boostS: +$("optBoostTime").value, noTimerExtend: store.get("noTimerExtend." + deviceKey(), false) }, log);
+  S.runKey = S.demo ? null : curveKey(S.points, S.vapor);   // demo sessions don't count as real-world tests
   S.runner.onBoost = () => { toast("Boost added - the curve continues hotter"); render(); };
   S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
   $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
@@ -777,6 +779,11 @@ async function start() {
     if (S.runner.method) store.set("method." + deviceKey(), S.runner.method);
     if (S.p && S.p._clockRate && !S.p._clockFromCache) store.set("clock." + deviceKey(), S.p._clockRate);
     S.lastRows = S.runner.rows; S.running = false; wake(false); beep(3);
+    if (outcome === "finished" && S.runKey && !S.runner.usedBoost) {
+      const n = addTestRun(S.runKey);
+      if (n === TESTS_TO_SUBMIT) setTimeout(() => toast(`Tested ${TESTS_TO_SUBMIT} times! You can now submit this curve to the Strain Library.`), 1800);
+    }
+    renderSubmit();
     $("btnCsv").hidden = !S.lastRows.length;
     const msg = { finished: "Session finished", stopped: "Stopped", "device-ended": "The Puffco ended the session",
       "link-lost": "Bluetooth link lost", "no-readings": "Stopped: no readings" }[outcome] || "Session ended";
@@ -998,6 +1005,22 @@ async function openCommunity() {
     list.appendChild(el);
   }
 }
+// ---- Strain submissions only for real-world-tested curves ----
+// A curve (its exact points + vapor mode) must finish TESTS_TO_SUBMIT full sessions on a real Puffco, with no
+// edits and no BOOST/EXTEND, before "Submit a strain" appears. Any edit makes it a new curve that starts over.
+const TESTS_TO_SUBMIT = 5;
+const curveKey = (pts, vapor) => JSON.stringify([vapor, pts.map((p) => [Math.round(p[0] * 2) / 2, Math.round(p[1])])]);
+function testRuns(key) { return (store.get("testRuns", {})[key]) || 0; }
+function addTestRun(key) {
+  const m = store.get("testRuns", {}); m[key] = (m[key] || 0) + 1;
+  const keys = Object.keys(m); if (keys.length > 300) delete m[keys[0]];   // keep it small
+  store.set("testRuns", m); return m[key];
+}
+function renderSubmit() {
+  const n = testRuns(curveKey(S.points, S.vapor)), ready = n >= TESTS_TO_SUBMIT;
+  $("btnSubmit").hidden = !ready;
+  $("submitHint").textContent = ready ? "" : `Want this curve in the Strain Library? Finish ${TESTS_TO_SUBMIT} full dabs with it on your Puffco, unchanged and without boosts, and a "Submit a strain" button appears here (${n}/${TESTS_TO_SUBMIT}).`;
+}
 function openSubmit() {
   if (S.running) return;
   const d = $("subDlg");
@@ -1039,6 +1062,7 @@ $("btnSubmit").onclick = openSubmit;
 $("commClose").onclick = () => $("commDlg").close();
 $("subNo").onclick = () => $("subDlg").close();
 $("subYes").onclick = sendSubmission;
+renderSubmit();
 $("subStrain").addEventListener("input", () => { if (!$("subYes").disabled) $("subStatus").textContent = ""; });
 
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----

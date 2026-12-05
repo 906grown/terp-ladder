@@ -614,7 +614,7 @@ export class Runner {
     if (!steer && add > 0 && ok) this.markNativeBoost(0, false);
     if (!steer && add > 0 && ok) this.deviceAdded += await this.boostSecs();
     this.forceWriteUntil = now() + 4;
-    this.extraTime += secs; this.extraTemp += add;
+    this.extraTime += secs; this.extraTemp += add; this.usedBoost = true;
     this.boosts.push({ temp: add, time: secs });
     this.appBoostAt = now();   // so run() doesn't count the Puffco's matching jump a second time
     this.log(`${kind === "extend" ? "Extend" : "Boost"} ${ok ? "added" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);
@@ -759,7 +759,7 @@ export class Runner {
             this.markNativeBoost(bd);   // the Puffco now holds +bd of its own; take it back out of what we send
             this.extraTemp += add;
             sp = Math.min(BOOST_MAX_F, sp + add);
-            { const full = await this.boostSecs(), secs = Math.min(full, this.roomTime()); this.deviceAdded += full; this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
+            { const full = await this.boostSecs(), secs = Math.min(full, this.roomTime()); this.deviceAdded += full; this.usedBoost = true; this.extraTime += secs; this.boosts.push({ temp: add, time: secs }); this.log(`Boost from the Puffco button: +${Math.round(add)}°F, +${Math.round(secs)}s`); }
             this.onBoost && this.onBoost();
           }
         }
