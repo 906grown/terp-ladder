@@ -380,7 +380,7 @@ function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<
 function loadCurve(name) {
   const c = curves()[name];
   if (!c) { S.curveName = null; return; }
-  S.curveName = name; S.points = c.points.map((p) => [...p]); S.vapor = c.vapor || "keep"; S.sel = null;
+  S.curveName = name; S.points = c.points.map((p) => [...p]); S.vapor = vaporFor(name, c.vapor); S.sel = null;
   renderVapor(); onCurveChange();
 }
 async function saveCurve(ask = false) {
@@ -458,7 +458,19 @@ async function importFile(file) {
 }
 
 // ------------------------------------------------------------------ vapor
-const VAPOR = [["keep", "Keep"], ["smooth", "Smooth"], ["bold", "Bold"], ["intense", "Intense"], ["extreme", "Extreme"]];
+const VAPOR = [["smooth", "Smooth"], ["bold", "Bold"], ["intense", "Intense"], ["extreme", "Extreme"]];
+// Vapor mode is remembered per curve (built-ins too, which can't be saved over). A curve with no remembered
+// mode gets its own saved one, or else the last mode you used.
+function lastVapor() {
+  const v = store.get("lastVapor", null);
+  if (v && v !== "keep") return v;
+  const s = (S.status && S.status.slotVapor || "").toLowerCase();
+  return ["smooth", "bold", "intense", "extreme"].includes(s) ? s : "smooth";
+}
+function vaporFor(name, saved) {
+  const m = store.get("vaporFor", {});
+  return (name && m[name]) || (saved && saved !== "keep" ? saved : null) || lastVapor();
+}
 function renderVapor() {
   const seg = $("vaporSeg"), show3dxl = S.status.chamber === 2;
   if (S.vapor === "extreme" && !show3dxl && connected()) S.vapor = "intense";
@@ -467,12 +479,15 @@ function renderVapor() {
     if (k === "extreme" && !show3dxl) continue;
     const b = document.createElement("button");
     b.className = "btn" + (S.vapor === k ? " on" : ""); b.textContent = label; b.disabled = S.running;
-    b.onclick = () => { S.vapor = k; renderVapor(); onCurveChange(); };
+    b.onclick = () => {
+      S.vapor = k; store.set("lastVapor", k);
+      if (S.curveName) { const m = store.get("vaporFor", {}); m[S.curveName] = k; store.set("vaporFor", m); }
+      renderVapor(); onCurveChange();
+    };
     seg.appendChild(b);
   }
-  $("vaporHint").textContent = S.vapor === "keep"
-    ? (connected() && S.status.slotVapor ? `Keeps the Puffco's own setting for slot ${$("optSlot").value}: ${S.status.slotVapor}.` : "Keeps whatever vapor mode the borrowed Puffco slot already has.")
-    : `Same as ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} in the Puffco app${S.vapor === "extreme" ? " (3DXL chamber only)" : ""}.`;
+  if (S.vapor === "keep") S.vapor = vaporFor(S.curveName, null);
+  $("vaporHint").textContent = `Same as ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} in the Puffco app${S.vapor === "extreme" ? " (3DXL chamber only)" : ""}.`;
 }
 
 // ------------------------------------------------------------------ graph editor
@@ -805,16 +820,17 @@ function render() {
   let dot = C.muted, txt = "Offline";
   if (S.busy) { dot = C.sel; txt = `${S.waitLabel}… ${Math.round((performance.now() - S.waitStart) / 1000)}s`; }
   else if (run) { dot = C.accent; txt = `${s.name || "Puffco"} · heating`; }
-  else if (con) { dot = C.now; txt = `${s.name || (S.demo ? "Demo Proxy" : "Puffco")} · connected`; }
+  else if (con) { dot = C.now; txt = `${s.name || (S.demo ? "Demo Proxy" : "Puffco")}`; }   // green dot = connected
   else if (S.releasedForSwitch) { txt = "Released for the Puffco app"; }
   $("dot").style.background = dot; $("conn").textContent = txt;
   const bat = con && s.bat !== null && s.bat !== undefined ? Math.round(s.bat) : null;
   $("batt").hidden = bat === null;
   if (bat !== null) { $("batt").querySelector("i").style.setProperty("--lvl", `${Math.max(0, Math.min(100, bat))}%`); $("battTxt").textContent = `${bat}%`; }
   // buttons
+  $("btnConnect").hidden = con; $("btnDisconnect").hidden = !con;
   $("btnConnect").disabled = con || S.busy; $("btnConnect").textContent = S.device && !con ? "Reconnect" : "Connect";
   $("btnDisconnect").disabled = !con || run;
-  $("btnStart").disabled = !con || run;
+  $("btnStart").hidden = !con; $("btnStart").disabled = !con || run;
   const canBoost = run && S.runner && S.runner.curveStartEl !== null;
   $("btnBoost").disabled = $("barBoost").disabled = !(canBoost && (S.runner.roomTime() > 0 || S.runner.roomTemp() > 0));
   $("barExtend").disabled = !(canBoost && S.runner.roomTime() > 0);
@@ -891,7 +907,7 @@ $("btnStop").onclick = $("barStop").onclick = stop;
 $("scanAll").onclick = (e) => { e.preventDefault(); S.demo = false; S.device = null; connect({ chooser: true, all: true }); };
 $("demoLink").onclick = (e) => { e.preventDefault(); S.demo = true; connectDemo(); };
 $("curveSel").onchange = (e) => { if (e.target.value) loadCurve(e.target.value); else { S.curveName = null; onCurveChange(); } };
-$("btnNew").onclick = () => { S.curveName = null; S.points = DEFAULT_CURVE.points.map((p) => [...p]); S.vapor = "keep"; S.sel = null; refreshCurveSel(""); renderVapor(); onCurveChange(); };
+$("btnNew").onclick = () => { S.curveName = null; S.points = DEFAULT_CURVE.points.map((p) => [...p]); S.vapor = lastVapor(); S.sel = null; refreshCurveSel(""); renderVapor(); onCurveChange(); };
 $("btnSave").onclick = () => saveCurve(false);
 $("btnSaveAs").onclick = () => saveCurve(true);
 $("btnDelete").onclick = deleteCurve;
@@ -1038,7 +1054,7 @@ if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser,
   const okPts = w && Array.isArray(w.points) && w.points.length >= 2 && w.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
   if (okPts) {
     S.curveName = w.name && curves()[w.name] ? w.name : null;
-    S.points = w.points.map((p) => [...p]); S.vapor = typeof w.vapor === "string" ? w.vapor : "keep"; S.sel = null;
+    S.points = w.points.map((p) => [...p]); S.vapor = typeof w.vapor === "string" && w.vapor !== "keep" ? w.vapor : vaporFor(S.curveName, null); S.sel = null;
     refreshCurveSel(S.curveName ?? ""); renderVapor(); onCurveChange();
   } else if (last && curves()[last]) { refreshCurveSel(last); loadCurve(last); }
   else { refreshCurveSel(""); renderVapor(); onCurveChange(); }
