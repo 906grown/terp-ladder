@@ -252,10 +252,10 @@ setInterval(poll, 2000);
 
 // ------------------------------------------------------------------ curves
 // Built-in curves, in folders. Samples = general-purpose curves (the first two test sets; a few climbs in
-// the second set arrive 0.5-2 s later than drawn so they fit the Proxy's heater). Strain Curves = curves
+// the second set arrive 0.5-2 s later than drawn so they fit the Proxy's heater). Strain Library = curves
 // made and tested for a specific concentrate, each with its own vapor mode. Meant to grow (community later).
 const PRESET_GROUPS = {
-  "Strain Curves": ["Gelato Spritz Sugar", "OG Kush Live Resin", "Headband x Sub Zero Live Rosin"],
+  "Strain Library": ["Gelato Spritz Sugar", "OG Kush Live Resin", "Headband x Sub Zero Live Rosin"],
   "Samples": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step", "The Terp Ladder", "The Monoterpene Soak", "The S-Curve", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
 };
 // vapor mode a built-in comes with (others start on the last mode you used)

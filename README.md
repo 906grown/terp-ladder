@@ -7,10 +7,10 @@ Works in **Chrome on Android**, and **Chrome or Edge on Windows, Mac and Linux**
 iPhone: use the free **Bluefy** browser (Safari can't do Bluetooth).
 
 ## Included curves
-These come built into the app (in the curve list's **Strain Curves** and **Samples** folders), and as files in [`curves/`](curves) you can import or remix.
+These come built into the app (in the curve list's **Strain Library** and **Samples** folders), and as files in [`curves/`](curves) you can import or remix.
 Every climb stays within what the Proxy's heater can actually do, measured on a real Proxy: about 20°F per second up to 480°F, easing to 10°F per second near 600°F.
 
-### Strain Curves ([`curves/strains`](curves/strains))
+### Strain Library ([`curves/strains`](curves/strains))
 Curves made for a specific concentrate, each with its own vapor mode. This list is meant to grow as more get tested; contributions are welcome through **Submit to community** in the app.
 
 | Curve | Range | Length | Vapor | Shape |
