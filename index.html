@@ -233,7 +233,7 @@
           <button class="btn ghost" id="btnDelete" style="color:#f3a3a3">Delete</button>
         </div>
         <div class="row" style="margin-top:8px">
-          <button class="btn" id="btnCommunity">Community curves</button><button class="btn ghost" id="btnSubmit">Submit to community</button>
+          <button class="btn" id="btnCommunity" hidden>Community curves</button><button class="btn ghost" id="btnSubmit">Submit a strain</button>
         </div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
         <h2 style="margin-top:16px">Vapor mode <span style="text-transform:none;letter-spacing:0">(remembered for each curve)</span></h2>
@@ -322,11 +322,14 @@
   <p style="margin-bottom:10px">Curves shared by other Terp Ladder users and approved by the developers. Tap Add to put one in your library.</p>
   <div id="commList"></div>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="commClose">Close</button></div></dialog>
-<dialog id="subDlg"><h3>Submit to community</h3>
-  <p style="margin-bottom:10px">Sends your current curve privately to the developers. If it's approved, it shows up under Community curves for everyone.</p>
-  <label class="small" for="subName">Curve name</label><input id="subName" type="text" maxlength="40" class="fbIn">
+<dialog id="subDlg"><h3>Submit a strain</h3>
+  <p style="margin-bottom:10px" id="subIntro">Sends the curve on your screen privately to the developers. Once it's tested and approved, it's added to the Strain Library for everyone.</p>
+  <label class="small" for="subStrain">Strain</label><input id="subStrain" type="text" maxlength="40" class="fbIn" placeholder="e.g. Gelato Spritz">
+  <label class="small" for="subType">Concentrate type</label>
+  <select id="subType" class="fbIn"><option>Sugar</option><option>Live resin</option><option>Live rosin</option><option>Hash rosin</option><option>Badder</option><option>Diamonds &amp; sauce</option><option>Shatter</option><option>Wax / crumble</option><option>Other</option></select>
+  <input id="subName" type="hidden">
   <label class="small" for="subAuthor">Your name or nickname (shown with the curve, optional)</label><input id="subAuthor" type="text" maxlength="40" class="fbIn" autocomplete="nickname">
-  <label class="small" for="subNotes">Notes (what it's good for, vapor mode, chamber, optional)</label><textarea id="subNotes" maxlength="300" rows="3" class="fbIn"></textarea>
+  <label class="small" for="subNotes">How did it hit? (flavor, clouds, chamber, anything you'd change, optional)</label><textarea id="subNotes" maxlength="300" rows="3" class="fbIn"></textarea>
   <div class="small" id="subStatus" aria-live="polite" style="margin-bottom:10px"></div>
   <div class="row"><button class="btn ghost" id="subNo">Cancel</button><button class="btn blue" id="subYes">Send</button></div></dialog>
 

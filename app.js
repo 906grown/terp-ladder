@@ -1001,33 +1001,38 @@ async function openCommunity() {
 function openSubmit() {
   if (S.running) return;
   const d = $("subDlg");
-  $("subName").value = S.curveName || ""; $("subStatus").textContent = ""; $("subYes").disabled = false;
+  $("subStatus").textContent = ""; $("subYes").disabled = false;
+  $("subIntro").textContent = `Sends the curve on your screen (${S.curveName || "unsaved curve"}, ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor) privately to the developers. Once it's tested and approved, it's added to the Strain Library for everyone.`;
   $("subAuthor").value = store.get("author", "");
   d.showModal();
 }
 async function sendSubmission() {
-  const st = $("subStatus"), name = $("subName").value.trim().slice(0, 40), author = $("subAuthor").value.trim().slice(0, 40), notes = $("subNotes").value.trim().slice(0, 300);
-  if (!name) { st.textContent = "Give your curve a name first."; return; }
+  const st = $("subStatus"), strain = $("subStrain").value.trim().slice(0, 40), ctype = $("subType").value;
+  const name = `${strain} ${ctype === "Other" ? "" : ctype}`.trim().slice(0, 48);
+  const author = $("subAuthor").value.trim().slice(0, 40), notes = $("subNotes").value.trim().slice(0, 300);
+  if (!strain) { st.textContent = "Enter the strain name first."; return; }
   if (!FEEDBACK_URL) { st.textContent = "Submissions aren't switched on yet."; return; }
   let pts;
   try { pts = validateCurve({ name, vapor: S.vapor, points: S.points }).points.map((p) => [Math.round(p[0]), Math.round(p[1])]); }
   catch (e) { st.textContent = "This curve can't be sent: " + e.message; return; }
   store.set("author", author);
-  const entry = { name, author, notes, vapor: S.vapor, points: pts };
+  const entry = { name, strain, concentrate: ctype, author, notes, vapor: S.vapor, points: pts };
   const link = location.origin + location.pathname + "#c=" + b64url(JSON.stringify({ n: name, v: S.vapor, p: pts }));
   const data = new FormData();
-  data.append("_subject", `Terp Ladder community curve: ${name}`);
-  data.append("type", "Community curve submission");
-  data.append("curve_name", name); data.append("author", author || "(anonymous)"); data.append("notes", notes || "(none)");
+  data.append("_subject", `Terp Ladder strain: ${strain} (${ctype})`);
+  data.append("type", "Strain Library submission");
+  data.append("strain", strain); data.append("concentrate", ctype); data.append("vapor", S.vapor);
+  data.append("based_on", S.curveName || "(unsaved curve)");
+  data.append("author", author || "(anonymous)"); data.append("how_it_hit", notes || "(none)");
   data.append("summary", curveSummary(pts, S.vapor));
   data.append("try_it_link", link);
-  data.append("entry_for_community_curves_json", JSON.stringify(entry));
+  data.append("entry_json", JSON.stringify(entry));
   $("subYes").disabled = true; st.textContent = "Sending…";
   try {
     const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error("HTTP " + r.status);
-    $("subDlg").close(); $("subNotes").value = "";
-    toast("Sent! Thanks for sharing your curve.");
+    $("subDlg").close(); $("subNotes").value = ""; $("subStrain").value = "";
+    toast("Sent! Thanks for sharing your strain curve.");
   } catch (e) { st.textContent = "Couldn't send right now. Check your connection and try again."; $("subYes").disabled = false; }
 }
 $("btnCommunity").onclick = openCommunity;
@@ -1035,6 +1040,7 @@ $("btnSubmit").onclick = openSubmit;
 $("commClose").onclick = () => $("commDlg").close();
 $("subNo").onclick = () => $("subDlg").close();
 $("subYes").onclick = sendSubmission;
+$("subStrain").addEventListener("input", () => { if (!$("subYes").disabled) $("subStatus").textContent = ""; });
 
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----
 const FEEDBACK_URL = "https://formspree.io/f/xwlojwpz";
