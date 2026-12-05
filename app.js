@@ -796,6 +796,7 @@ async function start() {
   try { (S.audio || (S.audio = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {}
   S.runner = new Runner(S.p, curve, { slot: +$("optSlot").value, tail, preferMethod: store.get("method." + deviceKey(), null), boostF: +$("optBoost").value, boostS: +$("optBoostTime").value, noTimerExtend: store.get("noTimerExtend." + deviceKey(), false) }, log);
   S.runKey = S.demo ? null : curveKey(S.points, S.vapor);   // demo sessions don't count as real-world tests
+  S.dabKey = curveKey(S.points, S.vapor); S.dabDemo = !!S.demo; S.runBuiltIn = isUnchangedBuiltIn(S.curveName, S.points);
   S.runner.onBoost = () => { toast("Boost added - the curve continues hotter"); render(); };
   S.running = true; S.alertReady = S.alertWarn = S.counted = false; S.liveRows = []; S.nowT = null; S.sel = null;
   $("phase").textContent = "Getting ready…"; $("btnCsv").hidden = true;
@@ -808,9 +809,10 @@ async function start() {
     if (S.runner.method) store.set("method." + deviceKey(), S.runner.method);
     if (S.p && S.p._clockRate && !S.p._clockFromCache) store.set("clock." + deviceKey(), S.p._clockRate);
     S.lastRows = S.runner.rows; S.running = false; wake(false); beep(3);
+    if (outcome === "finished") addDabRun(S.dabKey, S.dabDemo);
     if (outcome === "finished" && S.runKey && !S.runner.usedBoost) {
       const n = addTestRun(S.runKey);
-      if (n === TESTS_TO_SUBMIT) setTimeout(() => toast(`Tested ${TESTS_TO_SUBMIT} times! You can now submit this curve to the Strain Library.`), 1800);
+      if (n === TESTS_TO_SUBMIT && !S.runBuiltIn && !store.get("submitted", {})[S.runKey]) setTimeout(() => toast(`Tested ${TESTS_TO_SUBMIT} times! You can now submit this curve to the Strain Library.`), 1800);
     }
     renderSubmit();
     $("btnCsv").hidden = !S.lastRows.length;
@@ -860,6 +862,7 @@ function downloadCsv() {
 // ------------------------------------------------------------------ render loop
 function render() {
   vaporChip();
+  if (S._badgeDemo !== !!S.demo) { S._badgeDemo = !!S.demo; try { renderSubmit(); } catch (e) {} }   // demo shows its own counters
   const con = connected(), run = S.running, s = S.status;
   // header pill
   let dot = C.muted, txt = "Offline";
@@ -1039,6 +1042,14 @@ async function openCommunity() {
 // edits and no BOOST/EXTEND, before "Submit a strain" appears. Any edit makes it a new curve that starts over.
 
 function testRuns(key) { return (store.get("testRuns", {})[key]) || 0; }
+// Every finished dab per curve (boosted ones too), shown as a counter on built-in and already-submitted curves.
+// Demo-mode dabs go in their own count, so the demo can show counters without touching real ones.
+function dabRuns(key) { const all = store.get(S.demo ? "demoRuns" : "dabRuns", null) ?? (S.demo ? {} : store.get("testRuns", {})); return all[key] || 0; }
+function addDabRun(key, demo) {
+  const k = demo ? "demoRuns" : "dabRuns", m = store.get(k, null) ?? (demo ? {} : { ...store.get("testRuns", {}) });
+  m[key] = (m[key] || 0) + 1; const keys = Object.keys(m); if (keys.length > 300) delete m[keys[0]];
+  store.set(k, m);
+}
 function addTestRun(key) {
   const m = store.get("testRuns", {}); m[key] = (m[key] || 0) + 1;
   const keys = Object.keys(m); if (keys.length > 300) delete m[keys[0]];   // keep it small
@@ -1048,8 +1059,11 @@ function addTestRun(key) {
 // After it's submitted (and for built-in curves, which can't be submitted) it shows your dab count instead.
 function isUnchangedBuiltIn(name, pts) { return isBuiltIn(name) && !!curves()[name] && JSON.stringify(curves()[name].points) === JSON.stringify(pts); }
 function curveBadge(name, pts, vapor) {
-  const key = curveKey(pts, vapor), n = testRuns(key);
-  if (isUnchangedBuiltIn(name, pts) || store.get("submitted", {})[key]) return n >= 2 ? { kind: "count", n } : null;
+  const key = curveKey(pts, vapor);
+  // built-in (and already-submitted) curves: a plain dab counter from the first dab (demo dabs counted separately)
+  if (isUnchangedBuiltIn(name, pts) || (!S.demo && store.get("submitted", {})[key])) { const d = dabRuns(key); return d >= 1 ? { kind: "count", n: d } : null; }
+  if (S.demo) return null;   // custom curves in demo mode: no hint of the submit easter egg
+  const n = testRuns(key);
   if (n >= TESTS_TO_SUBMIT) return { kind: "submit", n };
   return n >= 2 ? { kind: "progress", n } : null;
 }
@@ -1057,7 +1071,7 @@ function badgeHtml(b) {
   if (!b) return "";
   if (b.kind === "submit") return '<span class="badge go" data-submit="1">Submit</span>';
   if (b.kind === "progress") return `<span class="badge">${b.n}/${TESTS_TO_SUBMIT}</span>`;
-  return `<span class="badge">${b.n} dabs</span>`;
+  return `<span class="badge">${b.n} dab${b.n === 1 ? "" : "s"}</span>`;
 }
 function renderSubmit() {
   $("curveBadge").innerHTML = badgeHtml(curveBadge(S.curveName, S.points, S.vapor));
@@ -1068,7 +1082,7 @@ function renderSubmit() {
 $("curveBadge").addEventListener("click", (e) => { if (e.target.closest("[data-submit]")) { e.stopPropagation(); openSubmit(); } });
 // Info: the curve's description (for Strain Library entries, its flavor journey) without cluttering the graph
 $("btnInfo").onclick = () => {
-  const n = S.curveName, m = STRAIN_META[n], runs = testRuns(curveKey(S.points, S.vapor));
+  const n = S.curveName, m = STRAIN_META[n], runs = dabRuns(curveKey(S.points, S.vapor));
   $("infoTitle").textContent = n;
   $("infoMeta").textContent = m ? `${m.strain} · ${m.type}` + (m.submissions >= 2 ? ` · built from ${m.submissions} tested submissions` : "") : "Sample curve";
   $("infoDesc").textContent = PRESET_NOTES[n] || "";
