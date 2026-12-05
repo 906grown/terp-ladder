@@ -242,7 +242,7 @@
         </div>
         <div class="small" id="submitHint" style="margin-top:6px"></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
-        <h2 style="margin-top:16px">Vapor mode <span style="text-transform:none;letter-spacing:0">(remembered for each curve)</span></h2>
+        <h2 style="margin-top:16px">Vapor mode <span style="text-transform:none;letter-spacing:0">(stays on your last choice)</span></h2>
         <div class="seg" id="vaporSeg"></div>
         <div class="small" id="vaporHint" style="margin-top:6px"></div>
       </section>
@@ -341,7 +341,8 @@
   <input id="subName" type="hidden">
   <label class="small" for="subAuthor">Your name or nickname (shown with the curve, optional)</label><input id="subAuthor" type="text" maxlength="40" class="fbIn" autocomplete="nickname">
   <div class="small" id="subExists" hidden style="margin:-4px 0 10px;color:var(--fast)"></div>
-  <label class="small" for="subDesc">Flavor journey (required, no temperatures): how it tastes from start to finish</label>
+  <label class="small" for="subDesc">Flavor journey (required): how it tastes from start to finish</label>
+  <div class="small" style="margin:-2px 0 6px;color:var(--fast)">Please don't include temperatures, just the flavors. The curve already has the temperatures.</div>
   <textarea id="subDesc" maxlength="200" rows="3" class="fbIn" placeholder="e.g. Starts fruity, climbs to earthy, a hold for some lemon terps, then a gas finish with a clean-out."></textarea>
   <label class="small" for="subNotes">Anything else? (clouds, chamber, what you'd change, optional)</label><textarea id="subNotes" maxlength="300" rows="3" class="fbIn"></textarea>
   <div class="small" id="subStatus" aria-live="polite" style="margin-bottom:10px"></div>

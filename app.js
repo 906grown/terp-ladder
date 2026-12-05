@@ -279,7 +279,17 @@ const STRAIN_META = {
 };
 // A dab only counts toward submitting when the exact curve (points + vapor) finished cleanly on a real Puffco.
 var TESTS_TO_SUBMIT = 5;
-function curveKey(pts, vapor) { return JSON.stringify([vapor, pts.map((p) => [Math.round(p[0] * 2) / 2, Math.round(p[1])])]); }
+function curveKey(pts) { return JSON.stringify(pts.map((p) => [Math.round(p[0] * 2) / 2, Math.round(p[1])])); }
+(function migrateCurveKeys() {   // older keys were [vapor, points]; merge them onto the points-only key
+  for (const k of ["testRuns", "submitted"]) {
+    const m = store.get(k, {}), out = {}; let changed = false;
+    for (const [key, v] of Object.entries(m)) {
+      let nk = key; try { const a = JSON.parse(key); if (typeof a[0] === "string") { nk = JSON.stringify(a[1]); changed = true; } } catch (e) {}
+      out[nk] = k === "testRuns" ? (out[nk] || 0) + v : (out[nk] || v);
+    }
+    if (changed) store.set(k, out);
+  }
+})();
 // vapor mode a built-in comes with (others start on the last mode you used)
 const PRESET_VAPOR = {"Gelato Spritz Sugar": "smooth", "OG Kush Live Resin": "bold", "Headband x Sub Zero Live Rosin": "smooth"};
 const PRESET_NOTES = {
@@ -334,7 +344,7 @@ const RETIRED = {
 // Built-in curves can't be deleted or overwritten. If an older version let someone save over
 // one, their version is kept as "<name> (my edit)" and the original comes back.
 const isBuiltIn = (name) => !!name && Object.prototype.hasOwnProperty.call(PRESETS, name);
-const sameCurve = (a, b) => !!a && !!b && JSON.stringify(a.points) === JSON.stringify(b.points) && (a.vapor || "keep") === (b.vapor || "keep");
+const sameCurve = (a, b) => !!a && !!b && JSON.stringify(a.points) === JSON.stringify(b.points);   // vapor isn't part of a curve
 function freeName(c, base, curve) {
   let name = base.slice(0, 48), i = 2;
   while ((c[name] && !(curve && sameCurve(c[name], curve))) || isBuiltIn(name)) name = `${base.replace(/\)$/, "")} ${i++})`.slice(0, 48);
@@ -499,10 +509,8 @@ function lastVapor() {
   const s = (S.status && S.status.slotVapor || "").toLowerCase();
   return ["smooth", "bold", "intense", "extreme"].includes(s) ? s : "smooth";
 }
-function vaporFor(name, saved) {
-  const m = store.get("vaporFor", {});
-  return (name && m[name]) || (saved && saved !== "keep" ? saved : null) || lastVapor();
-}
+// Vapor mode is a personal setting, not part of a curve: whatever you last picked stays selected for every curve.
+function vaporFor() { return lastVapor(); }
 function renderVapor() {
   const seg = $("vaporSeg"), show3dxl = S.status.chamber === 2;
   if (S.vapor === "extreme" && !show3dxl && connected()) S.vapor = "intense";
@@ -513,7 +521,6 @@ function renderVapor() {
     b.className = "btn" + (S.vapor === k ? " on" : ""); b.textContent = label; b.disabled = S.running;
     b.onclick = () => {
       S.vapor = k; store.set("lastVapor", k);
-      if (S.curveName) { const m = store.get("vaporFor", {}); m[S.curveName] = k; store.set("vaporFor", m); }
       renderVapor(); onCurveChange();
     };
     seg.appendChild(b);
@@ -1063,8 +1070,7 @@ $("curveBadge").addEventListener("click", (e) => { if (e.target.closest("[data-s
 $("btnInfo").onclick = () => {
   const n = S.curveName, m = STRAIN_META[n], runs = testRuns(curveKey(S.points, S.vapor));
   $("infoTitle").textContent = n;
-  $("infoMeta").textContent = m ? `${m.strain} · ${m.type} · ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor · built from ${m.submissions} tested submission${m.submissions === 1 ? "" : "s"}`
-    : `Sample curve · ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor`;
+  $("infoMeta").textContent = m ? `${m.strain} · ${m.type}` + (m.submissions >= 2 ? ` · built from ${m.submissions} tested submissions` : "") : "Sample curve";
   $("infoDesc").textContent = PRESET_NOTES[n] || "";
   $("infoRuns").textContent = runs ? `You've finished ${runs} dab${runs === 1 ? "" : "s"} with this curve.` : "";
   $("infoDlg").showModal();
@@ -1078,7 +1084,7 @@ function openSubmit() {
   $("subExists").hidden = true;
   const d = $("subDlg");
   $("subStatus").textContent = ""; $("subYes").disabled = false;
-  $("subIntro").textContent = `Sends the curve on your screen (${S.curveName || "unsaved curve"}, ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor) privately to the developers. Once it's tested and approved, it's added to the Strain Library for everyone.`;
+  $("subIntro").textContent = `Sends the curve on your screen (${S.curveName || "unsaved curve"}) privately to the developers. Once it's tested and approved, it's added to the Strain Library for everyone.`;
   $("subAuthor").value = store.get("author", "");
   d.showModal();
 }
@@ -1170,7 +1176,7 @@ if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser,
   const okPts = w && Array.isArray(w.points) && w.points.length >= 2 && w.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
   if (okPts) {
     S.curveName = w.name && curves()[w.name] ? w.name : null;
-    S.points = w.points.map((p) => [...p]); S.vapor = typeof w.vapor === "string" && w.vapor !== "keep" ? w.vapor : vaporFor(S.curveName, null); S.sel = null;
+    S.points = w.points.map((p) => [...p]); S.vapor = lastVapor(); S.sel = null;
     refreshCurveSel(S.curveName ?? ""); renderVapor(); onCurveChange();
   } else if (last && curves()[last]) { refreshCurveSel(last); loadCurve(last); }
   else { refreshCurveSel(""); renderVapor(); onCurveChange(); }
