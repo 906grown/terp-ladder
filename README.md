@@ -19,6 +19,13 @@ Curves made for a specific concentrate, each with its own vapor mode. This list 
 | OG Kush Live Resin | 460 → 575°F | 78 s | Bold | Gas-forward curve for OG Kush live resin: a 460°F opener for the lemon and pine, a short 500°F hold for the earthy, peppery middle, then a 575°F finish for the heavy gas and a clean bowl. |
 | Headband x Sub Zero Live Rosin | 440 → 560°F | 84 s | Smooth | Low-and-slow curve for live rosin: a long 440°F opener for the cool, citrusy top notes, a 475°F hold for the creamy middle, then a gentle climb into the diesel and pepper with a 560°F finish. |
 
+#### Adding to the Strain Library
+1. A curve can only be submitted after **5 full dabs on a real Puffco with that exact curve and vapor mode** (no edits, no BOOST; EXTEND is fine). The app shows the progress (2/5 … 5/5) beside the curve's name and turns it into a green **Submit** at 5/5. Built-in curves can't be submitted.
+2. Submissions arrive by email with the strain, concentrate type, a required **flavor journey** (no temperatures) and the curve.
+3. **One entry per strain + concentrate type.** If the strain is new, it's added as-is. If it already exists, blend it in:
+   `node tools/merge-strain.mjs curves/strains/<entry>.json submission.json`
+   It compares the two curves second by second. Close ones (average gap 15°F or less) are averaged, weighted by how many submissions the entry already has; far-apart ones (over 30°F) aren't blended, so test both and keep the better one.
+
 ### Samples ([`curves/samples`](curves/samples))
 General-purpose curves to start from. A few steep climbs arrive 0.5–2 s later than first drawn so the heater can keep up.
 

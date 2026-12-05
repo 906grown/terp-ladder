@@ -614,7 +614,7 @@ export class Runner {
     if (!steer && add > 0 && ok) this.markNativeBoost(0, false);
     if (!steer && add > 0 && ok) this.deviceAdded += await this.boostSecs();
     this.forceWriteUntil = now() + 4;
-    this.extraTime += secs; this.extraTemp += add; this.usedBoost = true;
+    this.extraTime += secs; this.extraTemp += add; if (kind !== "extend") this.usedBoost = true;   // EXTEND keeps a dab "clean"
     this.boosts.push({ temp: add, time: secs });
     this.appBoostAt = now();   // so run() doesn't count the Puffco's matching jump a second time
     this.log(`${kind === "extend" ? "Extend" : "Boost"} ${ok ? "added" : "REFUSED"}: +${Math.round(add)}°F, +${Math.round(secs)}s`);

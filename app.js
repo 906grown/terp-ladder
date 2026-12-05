@@ -258,12 +258,34 @@ const PRESET_GROUPS = {
   "Strain Library": ["Gelato Spritz Sugar", "OG Kush Live Resin", "Headband x Sub Zero Live Rosin"],
   "Samples": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step", "The Terp Ladder", "The Monoterpene Soak", "The S-Curve", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
 };
+// Strain Library entries are an encyclopedia: one entry per strain + concentrate type. Each has a short
+// flavor journey (no temperatures) and how many tested submissions its curve is built from (averaged).
+const STRAIN_META = {
+  "Gelato Spritz Sugar": {
+    "strain": "Gelato Spritz",
+    "type": "Sugar",
+    "submissions": 1
+  },
+  "OG Kush Live Resin": {
+    "strain": "OG Kush",
+    "type": "Live resin",
+    "submissions": 1
+  },
+  "Headband x Sub Zero Live Rosin": {
+    "strain": "Headband x Sub Zero",
+    "type": "Live rosin",
+    "submissions": 1
+  }
+};
+// A dab only counts toward submitting when the exact curve (points + vapor) finished cleanly on a real Puffco.
+var TESTS_TO_SUBMIT = 5;
+function curveKey(pts, vapor) { return JSON.stringify([vapor, pts.map((p) => [Math.round(p[0] * 2) / 2, Math.round(p[1])])]); }
 // vapor mode a built-in comes with (others start on the last mode you used)
 const PRESET_VAPOR = {"Gelato Spritz Sugar": "smooth", "OG Kush Live Resin": "bold", "Headband x Sub Zero Live Rosin": "smooth"};
 const PRESET_NOTES = {
-  "Gelato Spritz Sugar": "Terp-first curve for Gelato-family sugar: a low 450\u00b0F flavor hold for the citrus and floral top notes, a slow climb through the sweet and spicy middle, then a short 565\u00b0F finish to clear the bowl.",
-  "OG Kush Live Resin": "Gas-forward curve for OG Kush live resin: a 460\u00b0F opener for the lemon and pine, a short 500\u00b0F hold for the earthy, peppery middle, then a 575\u00b0F finish for the heavy gas and a clean bowl.",
-  "Headband x Sub Zero Live Rosin": "Low-and-slow curve for live rosin: a long 440\u00b0F opener for the cool, citrusy top notes, a 475\u00b0F hold for the creamy middle, then a gentle climb into the diesel and pepper with a 560\u00b0F finish.",
+  "Gelato Spritz Sugar": "Opens bright with citrus and floral top notes, settles into a sweet, creamy middle with a touch of spice, then finishes warm to clean out the bowl.",
+  "OG Kush Live Resin": "Starts with lemon and pine, lingers on an earthy, peppery core, then builds into heavy gas with a clean-out finish.",
+  "Headband x Sub Zero Live Rosin": "Starts cool and citrusy, eases into a creamy, sweet middle, then turns to diesel and pepper with a gentle clean-out.",
   "The Terp Ladder": "Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds.",
   "The Monoterpene Soak": "Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing.",
   "The S-Curve": "Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly.",
@@ -362,7 +384,7 @@ function buildCurveMenu(mine, c) {
   const groups = [["My curves", mine], ...Object.entries(PRESET_GROUPS).map(([g, names]) => [g, names.filter((n) => c[n])])];
   $("curveMenu").innerHTML = groups.filter(([, names]) => names.length).map(([g, names]) =>
     `<details data-g="${escapeHtml(g)}"${open[g] || names.includes(cur) ? " open" : ""}><summary>${escapeHtml(g)} (${names.length})</summary>` +
-    names.map((n) => `<button type="button" class="item${n === cur ? " on" : ""}" data-n="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("") + "</details>").join("");
+    names.map((n) => `<button type="button" class="item${n === cur ? " on" : ""}" data-n="${escapeHtml(n)}"><span>${escapeHtml(n)}</span>${badgeHtml(curveBadge(n, c[n].points, vaporFor(n, c[n].vapor)))}</button>`).join("") + "</details>").join("");
   $("curvePickName").textContent = cur || "(unsaved curve)";
 }
 // The picker opens as a pop-up in the middle of the screen, wherever you are on the page.
@@ -380,6 +402,7 @@ $("pickDlg").addEventListener("close", () => $("curvePick").setAttribute("aria-e
 $("curveMenu").addEventListener("click", (e) => {
   const b = e.target.closest(".item"); if (!b) return;
   $("curveSel").value = b.dataset.n; $("curveSel").dispatchEvent(new Event("change")); closeCurveMenu();
+  if (e.target.closest("[data-submit]")) openSubmit();   // the green Submit badge
 });
 $("curveMenu").addEventListener("toggle", (e) => {
   const d = e.target; if (!d.dataset || !d.dataset.g) return;
@@ -709,8 +732,7 @@ function onCurveChange() {
   vaporChip();
   $("curveTitle").textContent = S.curveName || "Untitled curve";
   $("curvePickName").textContent = S.curveName || "(unsaved curve)";
-  const note = S.curveName && PRESET_NOTES[S.curveName];
-  $("curveNote").textContent = note || ""; $("curveNote").hidden = !note;
+  $("curveNote").hidden = true;   // descriptions live behind the Info button now
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
   store.set("working", { name: S.curveName, points: S.points, vapor: S.vapor }); // reopen exactly where you left off
   drawGraph();
@@ -1008,21 +1030,52 @@ async function openCommunity() {
 // ---- Strain submissions only for real-world-tested curves ----
 // A curve (its exact points + vapor mode) must finish TESTS_TO_SUBMIT full sessions on a real Puffco, with no
 // edits and no BOOST/EXTEND, before "Submit a strain" appears. Any edit makes it a new curve that starts over.
-const TESTS_TO_SUBMIT = 5;
-const curveKey = (pts, vapor) => JSON.stringify([vapor, pts.map((p) => [Math.round(p[0] * 2) / 2, Math.round(p[1])])]);
+
 function testRuns(key) { return (store.get("testRuns", {})[key]) || 0; }
 function addTestRun(key) {
   const m = store.get("testRuns", {}); m[key] = (m[key] || 0) + 1;
   const keys = Object.keys(m); if (keys.length > 300) delete m[keys[0]];   // keep it small
   store.set("testRuns", m); return m[key];
 }
-function renderSubmit() {
-  const n = testRuns(curveKey(S.points, S.vapor)), ready = n >= TESTS_TO_SUBMIT;
-  $("btnSubmit").hidden = !ready;
-  $("submitHint").textContent = ready ? "" : `Want this curve in the Strain Library? Finish ${TESTS_TO_SUBMIT} full dabs with it on your Puffco, unchanged and without boosts, and a "Submit a strain" button appears here (${n}/${TESTS_TO_SUBMIT}).`;
+// Badge beside a curve's name: nothing until the 2nd clean dab, then 2/5 .. 4/5, then a green Submit at 5/5.
+// After it's submitted (and for built-in curves, which can't be submitted) it shows your dab count instead.
+function isUnchangedBuiltIn(name, pts) { return isBuiltIn(name) && !!curves()[name] && JSON.stringify(curves()[name].points) === JSON.stringify(pts); }
+function curveBadge(name, pts, vapor) {
+  const key = curveKey(pts, vapor), n = testRuns(key);
+  if (isUnchangedBuiltIn(name, pts) || store.get("submitted", {})[key]) return n >= 2 ? { kind: "count", n } : null;
+  if (n >= TESTS_TO_SUBMIT) return { kind: "submit", n };
+  return n >= 2 ? { kind: "progress", n } : null;
 }
+function badgeHtml(b) {
+  if (!b) return "";
+  if (b.kind === "submit") return '<span class="badge go" data-submit="1">Submit</span>';
+  if (b.kind === "progress") return `<span class="badge">${b.n}/${TESTS_TO_SUBMIT}</span>`;
+  return `<span class="badge">${b.n} dabs</span>`;
+}
+function renderSubmit() {
+  $("curveBadge").innerHTML = badgeHtml(curveBadge(S.curveName, S.points, S.vapor));
+  $("btnSubmit").hidden = true; $("submitHint").hidden = true;
+  const info = S.curveName && (PRESET_NOTES[S.curveName] || STRAIN_META[S.curveName]) && isUnchangedBuiltIn(S.curveName, S.points);
+  $("btnInfo").hidden = !info;
+}
+$("curveBadge").addEventListener("click", (e) => { if (e.target.closest("[data-submit]")) { e.stopPropagation(); openSubmit(); } });
+// Info: the curve's description (for Strain Library entries, its flavor journey) without cluttering the graph
+$("btnInfo").onclick = () => {
+  const n = S.curveName, m = STRAIN_META[n], runs = testRuns(curveKey(S.points, S.vapor));
+  $("infoTitle").textContent = n;
+  $("infoMeta").textContent = m ? `${m.strain} · ${m.type} · ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor · built from ${m.submissions} tested submission${m.submissions === 1 ? "" : "s"}`
+    : `Sample curve · ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor`;
+  $("infoDesc").textContent = PRESET_NOTES[n] || "";
+  $("infoRuns").textContent = runs ? `You've finished ${runs} dab${runs === 1 ? "" : "s"} with this curve.` : "";
+  $("infoDlg").showModal();
+};
+$("infoClose").onclick = () => $("infoDlg").close();
+$("infoDlg").addEventListener("click", (e) => { if (e.target === $("infoDlg")) $("infoDlg").close(); });
 function openSubmit() {
   if (S.running) return;
+  const b = curveBadge(S.curveName, S.points, S.vapor);
+  if (!b || b.kind !== "submit") return;   // only real-world-tested curves that aren't built in or already sent
+  $("subExists").hidden = true;
   const d = $("subDlg");
   $("subStatus").textContent = ""; $("subYes").disabled = false;
   $("subIntro").textContent = `Sends the curve on your screen (${S.curveName || "unsaved curve"}, ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} vapor) privately to the developers. Once it's tested and approved, it's added to the Strain Library for everyone.`;
@@ -1033,27 +1086,35 @@ async function sendSubmission() {
   const st = $("subStatus"), strain = $("subStrain").value.trim().slice(0, 40), ctype = $("subType").value;
   const name = `${strain} ${ctype === "Other" ? "" : ctype}`.trim().slice(0, 48);
   const author = $("subAuthor").value.trim().slice(0, 40), notes = $("subNotes").value.trim().slice(0, 300);
+  const desc = $("subDesc").value.trim().slice(0, 200);
   if (!strain) { st.textContent = "Enter the strain name first."; return; }
+  if (desc.length < 15) { st.textContent = "Add a short flavor journey (how it tastes from start to finish)."; return; }
+  if (/\d{3}\s*°?\s*f?\b/i.test(desc)) { st.textContent = "Leave temperatures out of the flavor journey; the curve already has them."; return; }
+  const key = curveKey(S.points, S.vapor);
   if (!FEEDBACK_URL) { st.textContent = "Submissions aren't switched on yet."; return; }
   let pts;
   try { pts = validateCurve({ name, vapor: S.vapor, points: S.points }).points.map((p) => [Math.round(p[0]), Math.round(p[1])]); }
   catch (e) { st.textContent = "This curve can't be sent: " + e.message; return; }
   store.set("author", author);
-  const entry = { name, strain, concentrate: ctype, author, notes, vapor: S.vapor, points: pts };
+  const entry = { name, strain, concentrate: ctype, description: desc, author, notes, vapor: S.vapor, points: pts, tested_dabs: testRuns(key) };
   const link = location.origin + location.pathname + "#c=" + b64url(JSON.stringify({ n: name, v: S.vapor, p: pts }));
   const data = new FormData();
   data.append("_subject", `Terp Ladder strain: ${strain} (${ctype})`);
   data.append("type", "Strain Library submission");
   data.append("strain", strain); data.append("concentrate", ctype); data.append("vapor", S.vapor);
   data.append("based_on", S.curveName || "(unsaved curve)");
-  data.append("author", author || "(anonymous)"); data.append("how_it_hit", notes || "(none)");
+  data.append("flavor_journey", desc);
+  data.append("already_in_library", STRAIN_META[name] || PRESETS[name] ? "YES - compare and blend with the existing entry" : "no - new entry");
+  data.append("tested_dabs", String(testRuns(key)));
+  data.append("author", author || "(anonymous)"); data.append("other_notes", notes || "(none)");
   data.append("summary", curveSummary(pts, S.vapor));
   data.append("try_it_link", link);
   data.append("entry_json", JSON.stringify(entry));
   $("subYes").disabled = true; st.textContent = "Sending…";
   try {
     await sendForm(data);
-    $("subDlg").close(); $("subNotes").value = ""; $("subStrain").value = "";
+    $("subDlg").close(); $("subNotes").value = ""; $("subStrain").value = ""; $("subDesc").value = "";
+    const sm = store.get("submitted", {}); sm[key] = Date.now(); store.set("submitted", sm); renderSubmit();
     toast("Sent! Thanks for sharing your strain curve.");
   } catch (e) { st.textContent = e.overload ? OVERLOAD_MSG : "Couldn't send right now. Check your connection and try again."; $("subYes").disabled = false; }
 }
@@ -1063,7 +1124,15 @@ $("commClose").onclick = () => $("commDlg").close();
 $("subNo").onclick = () => $("subDlg").close();
 $("subYes").onclick = sendSubmission;
 renderSubmit();
-$("subStrain").addEventListener("input", () => { if (!$("subYes").disabled) $("subStatus").textContent = ""; });
+function subCheckExisting() {
+  if (!$("subYes").disabled) $("subStatus").textContent = "";
+  const strain = $("subStrain").value.trim(), t = $("subType").value, want = `${strain} ${t === "Other" ? "" : t}`.trim().toLowerCase();
+  const hit = Object.keys(STRAIN_META).find((n) => n.toLowerCase() === want);
+  $("subExists").hidden = !hit;
+  if (hit) $("subExists").textContent = `“${hit}” is already in the Strain Library. Your curve will be compared with it and, if it's close, blended in so the library keeps one entry per strain and type.`;
+}
+$("subStrain").addEventListener("input", subCheckExisting);
+$("subType").addEventListener("change", subCheckExisting);
 
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----
 const FEEDBACK_URL = "https://formspree.io/f/xwlojwpz";

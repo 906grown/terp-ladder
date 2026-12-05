@@ -89,7 +89,11 @@
     border-radius: 10px; padding: 10px; font: inherit; }
   label.set { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
   label.set input[type=number], label.set select { width: 92px; }
-  .picker { position: relative; }
+  .picker { position: relative; display: flex; gap: 8px; } .picker #btnInfo { flex: none; padding: 0 16px; }
+  #curvePick #curvePickName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { flex: none; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--hi); color: var(--dim); border: 1px solid var(--border); }
+  .badge.go { background: var(--green); color: #fff; border-color: transparent; cursor: pointer; }
+  #curveMenu button.item { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   #curvePick { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--hi); color: var(--text);
     border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
   #curvePick:disabled { opacity: .5; cursor: default; }
@@ -198,7 +202,8 @@
       </div>
       <div class="small" style="margin-top:6px">Drag points to edit · double-tap empty space to add · long-press a point to delete</div>
       <div class="picker" style="margin-top:10px">
-        <button type="button" id="curvePick" aria-haspopup="true" aria-expanded="false"><span id="curvePickName">(unsaved curve)</span><span aria-hidden="true">▾</span></button>
+        <button type="button" id="curvePick" aria-haspopup="true" aria-expanded="false"><span id="curvePickName">(unsaved curve)</span><span id="curveBadge"></span><span aria-hidden="true">▾</span></button>
+        <button type="button" class="btn ghost" id="btnInfo" hidden>Info</button>
       </div>
     </section>
 
@@ -316,6 +321,11 @@
   <button class="btn red" id="barStop">STOP</button>
 </div>
 <div id="toast"></div>
+<dialog id="infoDlg"><h3 id="infoTitle"></h3>
+  <div class="small" id="infoMeta" style="margin-bottom:10px"></div>
+  <p id="infoDesc" style="margin:0 0 10px"></p>
+  <div class="small" id="infoRuns"></div>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="infoClose">Close</button></div></dialog>
 <dialog id="pickDlg"><h3>Choose a curve</h3>
   <div id="curveMenu"></div>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="pickClose">Close</button></div></dialog>
@@ -330,7 +340,10 @@
   <select id="subType" class="fbIn"><option>Sugar</option><option>Live resin</option><option>Live rosin</option><option>Hash rosin</option><option>Badder</option><option>Diamonds &amp; sauce</option><option>Shatter</option><option>Wax / crumble</option><option>Other</option></select>
   <input id="subName" type="hidden">
   <label class="small" for="subAuthor">Your name or nickname (shown with the curve, optional)</label><input id="subAuthor" type="text" maxlength="40" class="fbIn" autocomplete="nickname">
-  <label class="small" for="subNotes">How did it hit? (flavor, clouds, chamber, anything you'd change, optional)</label><textarea id="subNotes" maxlength="300" rows="3" class="fbIn"></textarea>
+  <div class="small" id="subExists" hidden style="margin:-4px 0 10px;color:var(--fast)"></div>
+  <label class="small" for="subDesc">Flavor journey (required, no temperatures): how it tastes from start to finish</label>
+  <textarea id="subDesc" maxlength="200" rows="3" class="fbIn" placeholder="e.g. Starts fruity, climbs to earthy, a hold for some lemon terps, then a gas finish with a clean-out."></textarea>
+  <label class="small" for="subNotes">Anything else? (clouds, chamber, what you'd change, optional)</label><textarea id="subNotes" maxlength="300" rows="3" class="fbIn"></textarea>
   <div class="small" id="subStatus" aria-live="polite" style="margin-bottom:10px"></div>
   <div class="row"><button class="btn ghost" id="subNo">Cancel</button><button class="btn blue" id="subYes">Send</button></div></dialog>
 
