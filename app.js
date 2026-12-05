@@ -251,13 +251,19 @@ async function poll(first = false) {
 setInterval(poll, 2000);
 
 // ------------------------------------------------------------------ curves
-// Built-in curves, in folders. Test 1 = the first set; Test 2 = the 12/3 terpene set (arrival points of a
-// few climbs moved 0.5-2 s later so every climb fits what the Proxy's heater can actually do).
+// Built-in curves, in folders. Samples = general-purpose curves (the first two test sets; a few climbs in
+// the second set arrive 0.5-2 s later than drawn so they fit the Proxy's heater). Strain Curves = curves
+// made and tested for a specific concentrate, each with its own vapor mode. Meant to grow (community later).
 const PRESET_GROUPS = {
-  "Test 1": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step"],
-  "Test 2": ["The Terp Ladder", "The Monoterpene Soak", "The S-Curve", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
+  "Strain Curves": ["Gelato Spritz Sugar", "OG Kush Live Resin", "Headband x Sub Zero Live Rosin"],
+  "Samples": ["Low to High", "Terp Climb", "Low-Temp Terpene Savor", "Cold Start Accelerator", "Late Bloomer", "Full-Spectrum Marathon", "High-Heat Finisher", "Double-Boost Curve", "Micro-Creep", "Stair Step", "The Terp Ladder", "The Monoterpene Soak", "The S-Curve", "Cold-Start Rocket", "Two-Stage Flavor & Finish", "The Slow Burn Marathon", "The Exponential Kick", "Cannabinoid Deep Dive", "Three-Step Staircase", "Quick Terp Tease"],
 };
+// vapor mode a built-in comes with (others start on the last mode you used)
+const PRESET_VAPOR = {"Gelato Spritz Sugar": "smooth", "OG Kush Live Resin": "bold", "Headband x Sub Zero Live Rosin": "smooth"};
 const PRESET_NOTES = {
+  "Gelato Spritz Sugar": "Terp-first curve for Gelato-family sugar: a low 450\u00b0F flavor hold for the citrus and floral top notes, a slow climb through the sweet and spicy middle, then a short 565\u00b0F finish to clear the bowl.",
+  "OG Kush Live Resin": "Gas-forward curve for OG Kush live resin: a 460\u00b0F opener for the lemon and pine, a short 500\u00b0F hold for the earthy, peppery middle, then a 575\u00b0F finish for the heavy gas and a clean bowl.",
+  "Headband x Sub Zero Live Rosin": "Low-and-slow curve for live rosin: a long 440\u00b0F opener for the cool, citrusy top notes, a 475\u00b0F hold for the creamy middle, then a gentle climb into the diesel and pepper with a 560\u00b0F finish.",
   "The Terp Ladder": "Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds.",
   "The Monoterpene Soak": "Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing.",
   "The S-Curve": "Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly.",
@@ -270,6 +276,9 @@ const PRESET_NOTES = {
   "Quick Terp Tease": "Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish."
 };
 const PRESETS = {
+  "Gelato Spritz Sugar": [[0, 450], [15, 450], [35, 490], [52, 525], [65, 565], [75, 565]],
+  "OG Kush Live Resin": [[0, 460], [12, 460], [32, 500], [40, 500], [55, 540], [66, 575], [78, 575]],
+  "Headband x Sub Zero Live Rosin": [[0, 440], [18, 440], [38, 475], [48, 475], [62, 515], [74, 560], [84, 560]],
   "Low to High": [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]],
   "Terp Climb": [[0, 440], [15, 440], [35, 480], [45, 480], [75, 540], [90, 570], [100, 585]],
   "Low-Temp Terpene Savor": [[0, 420], [30, 455], [60, 490]],
@@ -291,7 +300,7 @@ const PRESETS = {
   "Three-Step Staircase": [[0, 415], [20, 415], [24, 490], [44, 490], [50.5, 585], [70, 585]],
   "Quick Terp Tease": [[0, 410], [15, 430], [24, 575], [40, 575]],
 };
-const PRESETS_VERSION = 8;
+const PRESETS_VERSION = 9;
 const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb",
   "Sesquiterpene & Cannabinoid Deep Dive": "Cannabinoid Deep Dive", "The S-Curve Sommelier": "The S-Curve" };
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
@@ -317,7 +326,7 @@ function curves() {
     builtInsChecked = true;
     let changed = false;
     for (const [name, points] of Object.entries(PRESETS)) {
-      const orig = { points, vapor: "keep" };
+      const orig = { points, vapor: PRESET_VAPOR[name] || "keep" };
       if (c[name] && !sameCurve(c[name], orig)) { c[freeName(c, `${name} (my edit)`, c[name])] = c[name]; changed = true; }
       if (!c[name] || !sameCurve(c[name], orig)) { c[name] = orig; changed = true; }
     }
@@ -330,7 +339,7 @@ function curves() {
     }
     for (const [name, points] of Object.entries(RETIRED))
       if (c[name] && JSON.stringify(c[name].points) === JSON.stringify(points)) delete c[name];
-    for (const [name, points] of Object.entries(PRESETS)) if (!c[name]) c[name] = { points, vapor: "keep" };
+    for (const [name, points] of Object.entries(PRESETS)) if (!c[name]) c[name] = { points, vapor: PRESET_VAPOR[name] || "keep" };
     store.set("curves", c); store.set("presetsVersion", PRESETS_VERSION);
   }
   return c;

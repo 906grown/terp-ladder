@@ -1,0 +1,36 @@
+{
+  "name": "OG Kush Live Resin",
+  "units": "F",
+  "vapor": "bold",
+  "notes": "Gas-forward curve for OG Kush live resin: a 460\u00b0F opener for the lemon and pine, a short 500\u00b0F hold for the earthy, peppery middle, then a 575\u00b0F finish for the heavy gas and a clean bowl.",
+  "points": [
+    [
+      0,
+      460
+    ],
+    [
+      12,
+      460
+    ],
+    [
+      32,
+      500
+    ],
+    [
+      40,
+      500
+    ],
+    [
+      55,
+      540
+    ],
+    [
+      66,
+      575
+    ],
+    [
+      78,
+      575
+    ]
+  ]
+}

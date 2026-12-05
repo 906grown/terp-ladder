@@ -1,0 +1,36 @@
+{
+  "name": "Headband x Sub Zero Live Rosin",
+  "units": "F",
+  "vapor": "smooth",
+  "notes": "Low-and-slow curve for live rosin: a long 440\u00b0F opener for the cool, citrusy top notes, a 475\u00b0F hold for the creamy middle, then a gentle climb into the diesel and pepper with a 560\u00b0F finish.",
+  "points": [
+    [
+      0,
+      440
+    ],
+    [
+      18,
+      440
+    ],
+    [
+      38,
+      475
+    ],
+    [
+      48,
+      475
+    ],
+    [
+      62,
+      515
+    ],
+    [
+      74,
+      560
+    ],
+    [
+      84,
+      560
+    ]
+  ]
+}

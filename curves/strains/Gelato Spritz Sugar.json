@@ -1,0 +1,32 @@
+{
+  "name": "Gelato Spritz Sugar",
+  "units": "F",
+  "vapor": "smooth",
+  "notes": "Terp-first curve for Gelato-family sugar: a low 450\u00b0F flavor hold for the citrus and floral top notes, a slow climb through the sweet and spicy middle, then a short 565\u00b0F finish to clear the bowl.",
+  "points": [
+    [
+      0,
+      450
+    ],
+    [
+      15,
+      450
+    ],
+    [
+      35,
+      490
+    ],
+    [
+      52,
+      525
+    ],
+    [
+      65,
+      565
+    ],
+    [
+      75,
+      565
+    ]
+  ]
+}

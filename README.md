@@ -7,10 +7,21 @@ Works in **Chrome on Android**, and **Chrome or Edge on Windows, Mac and Linux**
 iPhone: use the free **Bluefy** browser (Safari can't do Bluetooth).
 
 ## Included curves
-These come built into the app (in the curve list's **Test 1** and **Test 2** folders), and as files in [`curves/`](curves) you can import or remix.
+These come built into the app (in the curve list's **Strain Curves** and **Samples** folders), and as files in [`curves/`](curves) you can import or remix.
 Every climb stays within what the Proxy's heater can actually do, measured on a real Proxy: about 20°F per second up to 480°F, easing to 10°F per second near 600°F.
 
-### Test 1 ([`curves/test-1`](curves/test-1))
+### Strain Curves ([`curves/strains`](curves/strains))
+Curves made for a specific concentrate, each with its own vapor mode. This list is meant to grow as more get tested; contributions are welcome through **Submit to community** in the app.
+
+| Curve | Range | Length | Vapor | Shape |
+|---|---|---|---|---|
+| Gelato Spritz Sugar | 450 → 565°F | 75 s | Smooth | Terp-first curve for Gelato-family sugar: a low 450°F flavor hold for the citrus and floral top notes, a slow climb through the sweet and spicy middle, then a short 565°F finish to clear the bowl. |
+| OG Kush Live Resin | 460 → 575°F | 78 s | Bold | Gas-forward curve for OG Kush live resin: a 460°F opener for the lemon and pine, a short 500°F hold for the earthy, peppery middle, then a 575°F finish for the heavy gas and a clean bowl. |
+| Headband x Sub Zero Live Rosin | 440 → 560°F | 84 s | Smooth | Low-and-slow curve for live rosin: a long 440°F opener for the cool, citrusy top notes, a 475°F hold for the creamy middle, then a gentle climb into the diesel and pepper with a 560°F finish. |
+
+### Samples ([`curves/samples`](curves/samples))
+General-purpose curves to start from. A few steep climbs arrive 0.5–2 s later than first drawn so the heater can keep up.
+
 | Curve | Range | Length | Shape |
 |---|---|---|---|
 | Low to High | 430 → 600°F | 100 s | the original: five even steps up the range |
@@ -23,12 +34,6 @@ Every climb stays within what the Proxy's heater can actually do, measured on a 
 | Double-Boost Curve | 470 → 580°F | 80 s | climb, 20 s breather, final push |
 | Micro-Creep | 490 → 520°F | 60 s | ultra-subtle 0.5°F/s creep to offset cooling airflow |
 | Stair Step | 450 → 600°F | 90 s | four climbs, each followed by a hold |
-
-### Test 2 ([`curves/test-2`](curves/test-2))
-A terpene-focused set. A few steep climbs arrive 0.5–2 s later than first drawn so the heater can keep up.
-
-| Curve | Range | Length | Shape |
-|---|---|---|---|
 | The Terp Ladder | 400 → 600°F | 90 s | Hits 8 distinct boiling-point rungs with fast, vertical climbs between flat flavor holds. |
 | The Monoterpene Soak | 400 → 560°F | 75 s | Targets delicate, volatile terpenes (Myrcene, Limonene, Pinene) below 430F before clearing. |
 | The S-Curve | 400 → 600°F | 80 s | Starts slow, accelerates rapidly through middle boiling points, and levels off smoothly. |
