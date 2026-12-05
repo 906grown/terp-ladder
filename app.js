@@ -1029,11 +1029,10 @@ async function sendSubmission() {
   data.append("entry_json", JSON.stringify(entry));
   $("subYes").disabled = true; st.textContent = "Sending…";
   try {
-    const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    await sendForm(data);
     $("subDlg").close(); $("subNotes").value = ""; $("subStrain").value = "";
     toast("Sent! Thanks for sharing your strain curve.");
-  } catch (e) { st.textContent = "Couldn't send right now. Check your connection and try again."; $("subYes").disabled = false; }
+  } catch (e) { st.textContent = e.overload ? OVERLOAD_MSG : "Couldn't send right now. Check your connection and try again."; $("subYes").disabled = false; }
 }
 $("btnCommunity").onclick = openCommunity;
 $("btnSubmit").onclick = openSubmit;
@@ -1044,6 +1043,16 @@ $("subStrain").addEventListener("input", () => { if (!$("subYes").disabled) $("s
 
 // ---- Private feedback form (Formspree: messages go to the developers' email) ----
 const FEEDBACK_URL = "https://formspree.io/f/xwlojwpz";
+// Formspree's free plan takes 50 messages a month. When it's full, say so plainly (only shown then).
+const OVERLOAD_MSG = "Inbox overload! We've hit this month's message limit, so this one couldn't be sent. Please try again next month.";
+async function sendForm(data) {
+  const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
+  if (r.ok) return;
+  let msg = ""; try { const d = await r.json(); msg = JSON.stringify(d); } catch (e) {}
+  const err = new Error("HTTP " + r.status);
+  err.overload = r.status === 402 || /limit|quota|exceed|upgrade/i.test(msg);
+  throw err;
+}
 $("fbForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const st = $("fbStatus"), btn = $("fbSend");
@@ -1055,12 +1064,11 @@ $("fbForm").addEventListener("submit", async (ev) => {
   data.append("app", "Terp Ladder (" + (navigator.userAgent.match(/Android|iPhone|Windows|Mac|Linux/) || ["unknown"])[0] + ")");
   btn.disabled = true; st.textContent = "Sending…";
   try {
-    const r = await fetch(FEEDBACK_URL, { method: "POST", body: data, headers: { Accept: "application/json" } });
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    await sendForm(data);
     $("fbForm").reset();
     st.textContent = "Thanks! Your message was sent.";
   } catch (e) {
-    st.textContent = "Couldn't send right now. Check your connection and try again.";
+    st.textContent = e.overload ? OVERLOAD_MSG : "Couldn't send right now. Check your connection and try again.";
   } finally { btn.disabled = false; }
 });
 if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser, so only the demo works here. Use Chrome on Android, or Chrome / Edge on a computer (on iPhone: the Bluefy browser).");
