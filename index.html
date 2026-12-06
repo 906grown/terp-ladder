@@ -77,7 +77,10 @@
   .graph-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .graph-head h3 { margin: 0; font-size: 17px; flex: 1; min-width: 140px; }
   .chip { background: var(--hi); color: var(--dim); border-radius: 8px; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
-  .chip.warn { color: var(--steep); } .chip.fast { color: var(--fast); }
+  .chip.warn { color: var(--steep); }
+  .chip.holdc { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; padding-right: 4px; }
+  .chip.holdc button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; line-height: 1; }
+  .chip.holdc button:disabled { opacity: .35; cursor: default; } .chip.fast { color: var(--fast); }
   #graph { width: 100%; height: 320px; display: block; background: var(--plot); border-radius: 10px; touch-action: pan-y; }
   @media (min-width: 900px) { #graph { height: 460px; } }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; color: var(--dim); font-size: 12px; }
@@ -192,6 +195,7 @@
     <section class="card">
       <div class="graph-head">
         <span class="chip" id="chipRange"></span><span class="chip" id="chipLen"></span><span class="chip" id="chipSteep"></span>
+        <span class="chip holdc"><button type="button" id="holdDn" aria-label="Shorter hold">−</button>hold <b id="holdV">10 s</b><button type="button" id="holdUp" aria-label="Longer hold">+</button></span>
         <span id="curveTitle" hidden></span><span id="chipVapor" hidden></span>
       </div>
       <div class="small" id="curveNote" hidden style="margin:-4px 0 8px"></div>
@@ -262,7 +266,7 @@
       <section class="card">
         <h2>Settings</h2>
         <label class="set">Profile slot to borrow <select id="optSlot"><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
-        <label class="set">Hold at end (s) <input type="number" id="optTail" value="10" min="0" max="60" step="5"></label>
+        <label class="set" hidden>Hold at end (s) <input type="number" id="optTail" value="10" min="0" max="60" step="5"></label>
         <label class="set">Boost amount <span><input type="range" id="optBoost" min="1" max="36" step="1" value="15" style="vertical-align:middle;width:120px"> <b id="optBoostV">+15°F</b></span></label>
         <label class="set">Boost / extend time <span><input type="range" id="optBoostTime" min="5" max="60" step="5" value="15" style="vertical-align:middle;width:120px"> <b id="optBoostTimeV">+15 s</b></span></label>
         <label class="set">Warn before end (s) <input type="number" id="optWarn" value="12" min="5" max="30"></label>

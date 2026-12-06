@@ -290,6 +290,19 @@ function curveKey(pts) { return JSON.stringify(pts.map((p) => [Math.round(p[0] *
     if (changed) store.set(k, out);
   }
 })();
+// Hold at the end is part of a curve. Strain Library curves end on their peak; the hold is set here.
+const DEFAULT_HOLD = 10, HOLD_STEP = 5;
+const PRESET_HOLD = {"Gelato Spritz Sugar": 10, "OG Kush Live Resin": 12, "Headband x Sub Zero Live Rosin": 10};
+// earlier versions of these curves ended with a flat stretch instead of a hold; copies saved that way get updated
+const PRESET_OLD = {"Gelato Spritz Sugar": [[0, 450], [15, 450], [35, 490], [52, 525], [65, 565], [75, 565]], "OG Kush Live Resin": [[0, 460], [12, 460], [32, 500], [40, 500], [55, 540], [66, 575], [78, 575]], "Headband x Sub Zero Live Rosin": [[0, 440], [18, 440], [38, 475], [48, 475], [62, 515], [74, 560], [84, 560]]};
+(function migrateTrimmedStrains() {   // Strain Library curves lost their flat end (now a hold): move their counts
+  const key = (pts) => JSON.stringify(pts.map((p) => [Math.round(p[0] * 2) / 2, Math.round(p[1])]));
+  for (const k of ["testRuns", "dabRuns", "demoRuns"]) {
+    const m = store.get(k, null); if (!m) continue; let changed = false;
+    for (const old of Object.values(PRESET_OLD)) { const o = key(old), n = key(old.slice(0, -1)); if (m[o]) { m[n] = (m[n] || 0) + m[o]; delete m[o]; changed = true; } }
+    if (changed) store.set(k, m);
+  }
+})();
 // vapor mode a built-in comes with (others start on the last mode you used)
 const PRESET_VAPOR = {"Gelato Spritz Sugar": "smooth", "OG Kush Live Resin": "bold", "Headband x Sub Zero Live Rosin": "smooth"};
 const PRESET_NOTES = {
@@ -308,9 +321,9 @@ const PRESET_NOTES = {
   "Quick Terp Tease": "Short, punchy curve for smaller dabs capturing low-temp flavor and a warm finish."
 };
 const PRESETS = {
-  "Gelato Spritz Sugar": [[0, 450], [15, 450], [35, 490], [52, 525], [65, 565], [75, 565]],
-  "OG Kush Live Resin": [[0, 460], [12, 460], [32, 500], [40, 500], [55, 540], [66, 575], [78, 575]],
-  "Headband x Sub Zero Live Rosin": [[0, 440], [18, 440], [38, 475], [48, 475], [62, 515], [74, 560], [84, 560]],
+  "Gelato Spritz Sugar": [[0, 450], [15, 450], [35, 490], [52, 525], [65, 565]],
+  "OG Kush Live Resin": [[0, 460], [12, 460], [32, 500], [40, 500], [55, 540], [66, 575]],
+  "Headband x Sub Zero Live Rosin": [[0, 440], [18, 440], [38, 475], [48, 475], [62, 515], [74, 560]],
   "Low to High": [[0, 430], [25, 480], [50, 530], [75, 570], [100, 600]],
   "Terp Climb": [[0, 440], [15, 440], [35, 480], [45, 480], [75, 540], [90, 570], [100, 585]],
   "Low-Temp Terpene Savor": [[0, 420], [30, 455], [60, 490]],
@@ -332,7 +345,7 @@ const PRESETS = {
   "Three-Step Staircase": [[0, 415], [20, 415], [24, 490], [44, 490], [50.5, 585], [70, 585]],
   "Quick Terp Tease": [[0, 410], [15, 430], [24, 575], [40, 575]],
 };
-const PRESETS_VERSION = 9;
+const PRESETS_VERSION = 10;
 const RENAMED = { "Low to high 430-600": "Low to High", "Stair step 450-600": "Stair Step", "Terp Climb 440-585": "Terp Climb",
   "Sesquiterpene & Cannabinoid Deep Dive": "Cannabinoid Deep Dive", "The S-Curve Sommelier": "The S-Curve" };
 // presets dropped because they climb faster than the heater can follow (removed only if never edited)
@@ -358,7 +371,9 @@ function curves() {
     builtInsChecked = true;
     let changed = false;
     for (const [name, points] of Object.entries(PRESETS)) {
-      const orig = { points, vapor: PRESET_VAPOR[name] || "keep" };
+      const orig = { points, vapor: PRESET_VAPOR[name] || "keep", hold: PRESET_HOLD[name] ?? DEFAULT_HOLD };
+      if (c[name] && PRESET_OLD[name] && JSON.stringify(c[name].points) === JSON.stringify(PRESET_OLD[name])) { c[name] = orig; changed = true; }
+      if (c[name] && c[name].hold === undefined && sameCurve(c[name], orig)) { c[name] = orig; changed = true; }
       if (c[name] && !sameCurve(c[name], orig)) { c[freeName(c, `${name} (my edit)`, c[name])] = c[name]; changed = true; }
       if (!c[name] || !sameCurve(c[name], orig)) { c[name] = orig; changed = true; }
     }
@@ -419,10 +434,14 @@ $("curveMenu").addEventListener("toggle", (e) => {
   const open = store.get("folders", { "My curves": true }); open[d.dataset.g] = d.open; store.set("folders", open);
 }, true);
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+function holdOf(c, name) { return Number.isFinite(c && c.hold) ? c.hold : PRESET_HOLD[name] ?? (+$("optTail").value || DEFAULT_HOLD); }
+$("holdDn").onclick = () => { S.hold = Math.max(0, (S.hold ?? DEFAULT_HOLD) - HOLD_STEP); onCurveChange(); };
+$("holdUp").onclick = () => { S.hold = Math.min(MAX_SESSION_S - S.points.at(-1)[0], (S.hold ?? DEFAULT_HOLD) + HOLD_STEP); onCurveChange(); };
 function loadCurve(name) {
   const c = curves()[name];
   if (!c) { S.curveName = null; return; }
   S.curveName = name; S.points = c.points.map((p) => [...p]); S.vapor = vaporFor(name, c.vapor); S.sel = null;
+  S.hold = holdOf(c, name);
   renderVapor(); onCurveChange();
 }
 async function saveCurve(ask = false) {
@@ -438,7 +457,7 @@ async function saveCurve(ask = false) {
     if (isBuiltIn(name)) { await dialog("Name taken", `“${name}” is a built-in curve. Please pick a different name.`, { cancel: null }); return; }
     if (curves()[name] && name !== S.curveName && !(await dialog("Replace?", `“${name}” already exists. Replace it?`, { ok: "Replace" }))) return;
   }
-  const c = curves(); c[name] = { points: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]), vapor: S.vapor };
+  const c = curves(); c[name] = { points: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]), vapor: S.vapor, hold: S.hold };
   saveCurves(c); S.curveName = name; refreshCurveSel(name); onCurveChange(); toast(`Saved “${name}”`);
 }
 async function deleteCurve() {
@@ -451,7 +470,7 @@ function b64url(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,
 function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); return decodeURIComponent(escape(atob(s))); }
 async function shareCurve() {
   const name = S.curveName || "Shared curve";
-  const payload = b64url(JSON.stringify({ n: name, v: S.vapor, p: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]) }));
+  const payload = b64url(JSON.stringify({ n: name, v: S.vapor, h: S.hold, p: S.points.map((p) => [Math.round(p[0]), Math.round(p[1])]) }));
   const url = location.origin + location.pathname + "#c=" + payload;
   try {
     if (navigator.share) { await navigator.share({ title: `Terp Ladder curve: ${name}`, url }); return; }
@@ -468,7 +487,7 @@ async function importFromHash() {
     const curve = validateCurve({ points: d.p, vapor: d.v });
     let name = (d.n || "Shared curve").slice(0, 40);
     if (await dialog("Import curve?", `Add “${name}” (${curve.points.at(-1)[0]} s, ${curve.points[0][1]}→${Math.max(...curve.points.map((p) => p[1]))}°F) to your library?`, { ok: "Import" })) {
-      const c = curves(), cv = { points: d.p, vapor: d.v || "keep" };
+      const c = curves(), cv = { points: d.p, vapor: d.v || "keep", hold: Number.isFinite(d.h) ? d.h : DEFAULT_HOLD };
       if (c[name] && !sameCurve(c[name], cv) || isBuiltIn(name) && !sameCurve(c[name], cv)) name = freeName(c, `${name} (shared)`, cv);
       c[name] = cv; saveCurves(c);
       refreshCurveSel(name); loadCurve(name); toast(`Imported “${name}”`);
@@ -489,7 +508,7 @@ async function importFile(file) {
     for (const [name0, cv0] of Object.entries(incoming)) {
       try {
         validateCurve(cv0);
-        const cv = { points: cv0.points, vapor: cv0.vapor || "keep" };
+        const cv = { points: cv0.points, vapor: cv0.vapor || "keep", hold: Number.isFinite(cv0.hold) ? cv0.hold : DEFAULT_HOLD };
         const name = isBuiltIn(name0) && !sameCurve(c[name0], cv) ? freeName(c, `${name0} (imported)`, cv) : name0;
         if (isBuiltIn(name)) continue;   // identical to the built-in already
         c[name] = cv; n++;
@@ -551,7 +570,7 @@ function drawGraph() {
   const rows = S.liveRows || [];
   const latest = Math.max(S.nowT || 0, ...rows.map((r) => r.t));
   if (S.drag === null) {
-    const need = Math.max(latest + 15, S.points.at(-1)[0] + 10);
+    const need = Math.max(latest + 15, S.points.at(-1)[0] + (S.hold ?? DEFAULT_HOLD) + (S.running && S.runner ? S.runner.extraTime || 0 : 0) + 5);
     S.view = Math.max(T_VIEW, Math.ceil(need / 10) * 10);
   }
   const x0 = M.l, x1 = w - M.r, y0 = M.t, y1 = h - M.b, pts = S.points;
@@ -593,7 +612,10 @@ function drawGraph() {
     gx.beginPath(); gx.moveTo(tx(t0), fy(f0)); gx.lineTo(tx(t1), fy(f1)); gx.stroke();
   }
   gx.setLineDash([2, 4]); gx.lineWidth = 2; gx.strokeStyle = C.curve; gx.beginPath();
-  gx.moveTo(tx(pts.at(-1)[0]), fy(pts.at(-1)[1])); gx.lineTo(tx(pts.at(-1)[0]) + 26, fy(pts.at(-1)[1])); gx.stroke(); gx.setLineDash([]);
+  const extra = S.running && S.runner ? S.runner.extraTime || 0 : 0;   // EXTEND/BOOST time stretches the hold
+  const holdEnd = Math.min(T_MAX, pts.at(-1)[0] + (S.hold ?? DEFAULT_HOLD) + extra);   // dashes end exactly when the session does
+  gx.moveTo(tx(pts.at(-1)[0]), fy(pts.at(-1)[1])); gx.lineTo(tx(holdEnd), fy(pts.at(-1)[1])); gx.stroke(); gx.setLineDash([]);
+  if (holdEnd > pts.at(-1)[0]) { gx.lineWidth = 2; gx.beginPath(); gx.moveTo(tx(holdEnd), fy(pts.at(-1)[1]) - 6); gx.lineTo(tx(holdEnd), fy(pts.at(-1)[1]) + 6); gx.stroke(); }
   // points (labels skip when they'd collide with a neighbour; the selected one always shows)
   const labelBoxes = [];
   pts.forEach(([t, f], i) => {
@@ -741,7 +763,10 @@ function onCurveChange() {
   $("curvePickName").textContent = S.curveName || "(unsaved curve)";
   $("curveNote").hidden = true;   // descriptions live behind the Info button now
   if (store.get("lastCurve", null) !== S.curveName) store.set("lastCurve", S.curveName);
-  store.set("working", { name: S.curveName, points: S.points, vapor: S.vapor }); // reopen exactly where you left off
+  S.hold = Math.max(0, Math.min(S.hold ?? DEFAULT_HOLD, MAX_SESSION_S - S.points.at(-1)[0]));   // curve + hold fit in 120 s
+  $("holdV").textContent = `${S.hold} s`;
+  $("holdDn").disabled = S.running || S.hold <= 0; $("holdUp").disabled = S.running || S.points.at(-1)[0] + S.hold + 1 > MAX_SESSION_S;
+  store.set("working", { name: S.curveName, points: S.points, vapor: S.vapor, hold: S.hold }); // reopen exactly where you left off
   drawGraph();
 }
 document.querySelectorAll(".stepper button").forEach((b) => b.addEventListener("click", () => {
@@ -783,7 +808,7 @@ async function start() {
   let curve;
   try { curve = validateCurve({ name: S.curveName || "Untitled", vapor: S.vapor, points: S.points }); }
   catch (e) { return dialog("Can't start", e.message, { cancel: null }); }
-  const tail = Math.max(0, +$("optTail").value || 0), len = curve.points.at(-1)[0];
+  const tail = Math.max(0, S.hold ?? DEFAULT_HOLD), len = curve.points.at(-1)[0];
   if (len + tail > MAX_SESSION_S)
     return dialog("Too long", `The Puffco allows at most ${MAX_SESSION_S} s per session.\n\nYour curve is ${len} s plus ${tail} s hold. Shorten one so they add up to ${MAX_SESSION_S} s or less.`, { cancel: null });
   const peak = Math.max(...curve.points.map((p) => p[1]));
@@ -885,6 +910,7 @@ function render() {
   $("btnUnboost").disabled = $("barUnboost").disabled = !(canBoost && S.runner.boosts.length);
   $("btnStop").disabled = $("barStop").disabled = !run;
   for (const id of ["btnNew", "btnSave", "btnSaveAs", "btnAddPt", "btnDelPt", "btnImport", "btnSubmit", "curveSel", "curvePick", "optSlot", "optTail", "optWarn", "optBoost", "optBoostTime"]) $(id).disabled = run;
+  $("holdDn").disabled = run || (S.hold ?? 0) <= 0; $("holdUp").disabled = run || S.points.at(-1)[0] + (S.hold ?? 0) + 1 > MAX_SESSION_S;
   $("btnDelete").disabled = run || isBuiltIn(S.curveName);
   $("demoHint").hidden = con || run;
   $("scanHint").hidden = con || run || S.busy;
@@ -955,7 +981,7 @@ $("btnStop").onclick = $("barStop").onclick = stop;
 $("scanAll").onclick = (e) => { e.preventDefault(); S.demo = false; S.device = null; connect({ chooser: true, all: true }); };
 $("demoLink").onclick = (e) => { e.preventDefault(); S.demo = true; connectDemo(); };
 $("curveSel").onchange = (e) => { if (e.target.value) loadCurve(e.target.value); else { S.curveName = null; onCurveChange(); } };
-$("btnNew").onclick = () => { S.curveName = null; S.points = DEFAULT_CURVE.points.map((p) => [...p]); S.vapor = lastVapor(); S.sel = null; refreshCurveSel(""); renderVapor(); onCurveChange(); };
+$("btnNew").onclick = () => { S.curveName = null; S.points = DEFAULT_CURVE.points.map((p) => [...p]); S.vapor = lastVapor(); S.hold = DEFAULT_HOLD; S.sel = null; refreshCurveSel(""); renderVapor(); onCurveChange(); };
 $("btnSave").onclick = () => saveCurve(false);
 $("btnSaveAs").onclick = () => saveCurve(true);
 $("btnDelete").onclick = deleteCurve;
@@ -1116,8 +1142,8 @@ async function sendSubmission() {
   try { pts = validateCurve({ name, vapor: S.vapor, points: S.points }).points.map((p) => [Math.round(p[0]), Math.round(p[1])]); }
   catch (e) { st.textContent = "This curve can't be sent: " + e.message; return; }
   store.set("author", author);
-  const entry = { name, strain, concentrate: ctype, description: desc, author, notes, vapor: S.vapor, points: pts, tested_dabs: testRuns(key) };
-  const link = location.origin + location.pathname + "#c=" + b64url(JSON.stringify({ n: name, v: S.vapor, p: pts }));
+  const entry = { name, strain, concentrate: ctype, description: desc, author, notes, vapor: S.vapor, points: pts, hold: S.hold, tested_dabs: testRuns(key) };
+  const link = location.origin + location.pathname + "#c=" + b64url(JSON.stringify({ n: name, v: S.vapor, h: S.hold, p: pts }));
   const data = new FormData();
   data.append("_subject", `Terp Ladder strain: ${strain} (${ctype})`);
   data.append("type", "Strain Library submission");
@@ -1191,6 +1217,7 @@ if (!navigator.bluetooth) showNotice("Bluetooth isn't available in this browser,
   if (okPts) {
     S.curveName = w.name && curves()[w.name] ? w.name : null;
     S.points = w.points.map((p) => [...p]); S.vapor = lastVapor(); S.sel = null;
+    S.hold = Number.isFinite(w.hold) ? w.hold : holdOf(S.curveName && curves()[S.curveName], S.curveName);
     refreshCurveSel(S.curveName ?? ""); renderVapor(); onCurveChange();
   } else if (last && curves()[last]) { refreshCurveSel(last); loadCurve(last); }
   else { refreshCurveSel(""); renderVapor(); onCurveChange(); }

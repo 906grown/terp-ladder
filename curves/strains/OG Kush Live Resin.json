@@ -6,6 +6,7 @@
   "submissions": 1,
   "units": "F",
   "vapor": "bold",
+  "hold": 12,
   "points": [
     [
       0,
@@ -29,10 +30,6 @@
     ],
     [
       66,
-      575
-    ],
-    [
-      78,
       575
     ]
   ]
