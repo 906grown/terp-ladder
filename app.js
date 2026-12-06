@@ -545,7 +545,8 @@ function renderVapor() {
     seg.appendChild(b);
   }
   if (S.vapor === "keep") S.vapor = vaporFor(S.curveName, null);
-  $("vaporHint").textContent = `Same as ${S.vapor[0].toUpperCase() + S.vapor.slice(1)} in the Puffco app${S.vapor === "extreme" ? " (3DXL chamber only)" : ""}.`;
+  $("vaporHint").textContent = S.vapor === "extreme" ? "Extreme works with the 3DXL chamber only." : "";
+  $("vaporHint").hidden = S.vapor !== "extreme";
 }
 
 // ------------------------------------------------------------------ graph editor
