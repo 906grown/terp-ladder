@@ -11,13 +11,13 @@ These come built into the app (in the curve list's **Strain Library** and **Samp
 Every climb stays within what the Proxy's heater can actually do, measured on a real Proxy: about 20°F per second up to 480°F, easing to 10°F per second near 600°F.
 
 ### Strain Library ([`curves/strains`](curves/strains))
-Curves made for a specific concentrate, each with its own vapor mode. This list is meant to grow as more get tested; contributions are welcome through **Submit a strain** in the app (Curve Library card).
+Curves made for a specific concentrate (vapor mode is your own setting in the app). This list is meant to grow as more get tested; contributions are welcome through **Submit a strain** in the app (Curve Library card).
 
-| Curve | Range | Length | Vapor | Shape |
-|---|---|---|---|---|
-| Gelato Spritz Sugar | 450 → 565°F | 65 s + 10 s hold | Smooth | Terp-first curve for Gelato-family sugar: a low 450°F flavor hold for the citrus and floral top notes, a slow climb through the sweet and spicy middle, then a short 565°F finish to clear the bowl. |
-| OG Kush Live Resin | 460 → 575°F | 66 s + 12 s hold | Bold | Gas-forward curve for OG Kush live resin: a 460°F opener for the lemon and pine, a short 500°F hold for the earthy, peppery middle, then a 575°F finish for the heavy gas and a clean bowl. |
-| Headband x Sub Zero Live Rosin | 440 → 560°F | 74 s + 10 s hold | Smooth | Low-and-slow curve for live rosin: a long 440°F opener for the cool, citrusy top notes, a 475°F hold for the creamy middle, then a gentle climb into the diesel and pepper with a 560°F finish. |
+| Curve | Range | Length | Flavor journey |
+|---|---|---|---|
+| Gelato Spritz Sugar | 450 → 565°F | 65 s + 10 s hold | Opens bright with citrus and floral top notes, settles into a sweet, creamy middle with a touch of spice, then finishes warm to clean out the bowl. |
+| OG Kush Live Resin | 460 → 575°F | 66 s + 12 s hold | Starts with lemon and pine, lingers on an earthy, peppery core, then builds into heavy gas with a clean-out finish. |
+| Headband x Sub Zero Live Rosin | 440 → 560°F | 74 s + 10 s hold | Starts cool and citrusy, eases into a creamy, sweet middle, then turns to diesel and pepper with a gentle clean-out. |
 
 #### Adding to the Strain Library
 1. A curve can only be submitted after **5 full dabs on a real Puffco with that exact curve and vapor mode** (no edits, no BOOST; EXTEND is fine). The app shows the progress (2/5 … 5/5) beside the curve's name and turns it into a green **Submit** at 5/5. Built-in curves can't be submitted.
