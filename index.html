@@ -78,6 +78,7 @@
   .graph-head h3 { margin: 0; font-size: 17px; flex: 1; min-width: 140px; }
   .chip { background: var(--hi); color: var(--dim); border-radius: 8px; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
   .chip.warn { color: var(--steep); }
+  .holdrow { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; }
   .chip.holdc { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; padding-right: 4px; }
   .chip.holdc button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; line-height: 1; }
   .chip.holdc button:disabled { opacity: .35; cursor: default; } .chip.fast { color: var(--fast); }
@@ -195,7 +196,6 @@
     <section class="card">
       <div class="graph-head">
         <span class="chip" id="chipRange"></span><span class="chip" id="chipLen"></span><span class="chip" id="chipSteep"></span>
-        <span class="chip holdc"><button type="button" id="holdDn" aria-label="Shorter hold">−</button>hold <b id="holdV">10 s</b><button type="button" id="holdUp" aria-label="Longer hold">+</button></span>
         <span id="curveTitle" hidden></span><span id="chipVapor" hidden></span>
       </div>
       <div class="small" id="curveNote" hidden style="margin:-4px 0 8px"></div>
@@ -205,7 +205,10 @@
         <span style="--c: var(--now)">now</span><span style="--c: var(--fast)">fast</span><span style="--c: var(--steep)">near heater max</span>
       </div>
       <div class="small" style="margin-top:6px">Drag points to edit · double-tap empty space to add · long-press a point to delete</div>
-      <div class="picker" style="margin-top:10px">
+      <div class="holdrow"><span class="small">Hold at end</span>
+        <span class="chip holdc"><button type="button" id="holdDn" aria-label="Shorter hold">−</button><b id="holdV">10 s</b><button type="button" id="holdUp" aria-label="Longer hold">+</button></span>
+      </div>
+      <div class="picker" style="margin-top:8px">
         <button type="button" id="curvePick" aria-haspopup="true" aria-expanded="false"><span id="curvePickName">(unsaved curve)</span><span id="curveBadge"></span><span aria-hidden="true">▾</span></button>
         <button type="button" class="btn ghost" id="btnInfo" hidden>Info</button>
       </div>
